@@ -8,7 +8,7 @@ dependencies = [
     "advanced-alchemy>=1.11.0",
     "alembic>=1.18.5",
     "fastapi-csrf-protect>=1.0.7",
-    "granian[dotenv,reload,uvloop]==2.7.4",
+    "granian[dotenv,reload,uvloop]>=2.7.4",
     "httpx>=0.28.1",
     "ipdb>=0.13.13",
     "litestar[attrs,brotli,jinja,jwt,picologging,pydantic,sqlalchemy]>=2.23.0",
@@ -38,3 +38,8 @@ markers = [
     "db: test DB usage",
     "exception: check for expected exceptions",
 ]
+testpaths = ["app/tests/unit", "app/tests/func"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+pythonpath = ["."]

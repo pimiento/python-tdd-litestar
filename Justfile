@@ -9,13 +9,13 @@ uv := require("uv")
 export SE_OS := "linux"
 export SE_FORCE_BROWSER_DOWNLOAD := "false"
 export SE_AVOID_STATS := "true"
-export PYTHONPATH := justfile_directory()
+export PYTHONPATH := justfile_directory() / "app"
 
 # Запуск проекта
 [arg("port", help="номер IP-порта", pattern='\d+')]
 run port=port:
-    @echo "FastAPI сервер запускается {{PYTHONPATH}}"
-    uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --ws main:app > /dev/null 2>&1 &
+    @echo "LiteStar сервер запускается {{PYTHONPATH}}"
+    @uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
     @just sleep {{port}}
 
 alias runserver := run
@@ -30,7 +30,7 @@ stop port=port:
 alias stopserver := stop
 alias halt := stop
 
-# Информация о состоянии тестового FastAPI-сервера
+# Информация о состоянии тестового LiteStar-сервера
 status port=port:
     @fuser -u {{port}}/tcp || echo "Сервер на порту {{port}} не запущен"
 
@@ -66,7 +66,7 @@ sleep port=port:
 
     for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
         try:
-            res = requests.get("http://localhost:{{port}}/health", timeout=(2, 4))
+            res = requests.get("http://localhost:{{port}}/статус-сервера", timeout=(2, 4))
         except requests.exceptions.RequestException:
             time.sleep(FREQ)
             continue

@@ -1,0 +1,120 @@
+set shell := ["bash", "-c"]
+
+# Переменные
+port := env("PORT", "8000")
+pytest_args := ""
+uv := require("uv")
+
+# Экспорт переменных окружения
+export SE_OS := "linux"
+export SE_FORCE_BROWSER_DOWNLOAD := "false"
+export SE_AVOID_STATS := "true"
+export PYTHONPATH := justfile_directory()
+
+# Запуск проекта
+[arg("port", help="номер IP-порта", pattern='\d+')]
+run port=port:
+    @echo "FastAPI сервер запускается {{PYTHONPATH}}"
+    uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --ws main:app > /dev/null 2>&1 &
+    @just sleep {{port}}
+
+alias runserver := run
+alias r := run
+alias start := run
+
+# Остановить проект
+stop port=port:
+    @echo 'Останавливаем сервер'
+    -@fuser -k {{port}}/tcp
+
+alias stopserver := stop
+alias halt := stop
+
+# Информация о состоянии тестового FastAPI-сервера
+status port=port:
+    @fuser -u {{port}}/tcp || echo "Сервер на порту {{port}} не запущен"
+
+alias s := status
+
+# Проверка линтером
+check:
+    @echo Running project linters...
+    @uv run ruff check .
+
+alias ch := check
+
+# Красиво подождать 5 секунд
+[arg("port", help="номер IP-порта", pattern='\d+')]
+sleep port=port:
+    #!/usr/bin/env -S uv run --script
+    # /// script
+    # requires-python = ">=3.14"
+    # dependencies = [
+    #     "requests>=2.34.2",
+    #     "rich>=15.0.0",
+    # ]
+    # ///
+    import math
+    import sys
+    import time
+
+    import requests
+    from rich.progress import track
+
+    MAX = 1
+    FREQ = 0.05
+
+    for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
+        try:
+            res = requests.get("http://localhost:{{port}}/health", timeout=(2, 4))
+        except requests.exceptions.RequestException:
+            time.sleep(FREQ)
+            continue
+        if res.ok:
+            sys.exit(0)
+        time.sleep(FREQ)
+    sys.exit(1)
+
+# Запуск тестов
+[arg('port', help="номер IP-порта", pattern='\d+'),
+arg("args", help="аргументы для вызова pytest", long)]
+test port=port args=pytest_args: (run port) && (stop port)
+    -uv run pytest --port={{port}} {{args}}
+    @just stop {{port}}
+
+alias tests := test
+alias t := test
+
+# Запуск только функциональных тестов
+[arg("port", help="номер IP-порта", pattern='\d+')]
+test-func port=port: (run port)
+    @just test {{port}} --args="-m func"
+
+alias func := test-func
+alias f := test-func
+
+# Запуск только unit-тестов
+[arg("port", help="номер IP-порта", pattern='\d+')]
+test-unit port=port: (run port)
+    @just test {{port}} --args="-m unit -n=auto"
+
+alias unit := test-unit
+alias u := test-unit
+
+# Создать миграции
+makemigrations:
+    uv run manage.py makemigrations
+
+
+# Запустить watchexec с автоматическим запуском тестов
+[arg('port', help="номер IP-порта", pattern='\d+'),
+arg("args", help="аргументы для вызова pytest", long)]
+watch port=port args=pytest_args: (run port) && (stop port)
+    -watchexec -I --notify start --exts py,html,css,js -- uv run pytest --port={{port}} {{args}}
+
+alias w := watch
+
+# Показать это сообщение
+[default]
+help:
+    @just --list

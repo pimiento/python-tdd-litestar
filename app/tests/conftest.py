@@ -3,6 +3,7 @@ from mimesis import Generic
 from mimesis.locales import Locale
 from selenium import webdriver
 from selenium.webdriver import FirefoxOptions
+from yarl import URL
 
 
 def pytest_addoption(parser):
@@ -17,13 +18,14 @@ def rand_text():
 
 @pytest.fixture(scope="session")
 def port(pytestconfig):
-    return pytestconfig.getoption("port")
+    return int(pytestconfig.getoption("port"))
 
 
 @pytest.fixture(scope="session")
-def live_server(pytestconfig):
+def live_server(port):
     class LiveServer:
-        url = f"http://127.0.0.1:{pytestconfig.getoption('port')}"
+        url: URL = URL("http://127.0.0.1").with_port(port)
+
     return LiveServer()
 
 

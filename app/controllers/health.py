@@ -10,4 +10,4 @@ class HealthController(Controller):
     )
     async def health(self) -> str:
         """возвращает OK"""
-        return "ok"
+        return "сервер работает"

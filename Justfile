@@ -110,7 +110,7 @@ makemigrations:
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
 watch port=port args=pytest_args: (run port) && (stop port)
-    -watchexec -I --exts py,html,css,js -- uv run pytest --port={{port}} {{args}}
+    -watchexec --notify both --exts py,html,css,js -- uv run pytest --port={{port}} {{args}}
 
 alias w := watch
 

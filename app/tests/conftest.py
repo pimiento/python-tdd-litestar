@@ -2,24 +2,51 @@ import asyncio
 import logging
 import os
 import shutil
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from main import app
+from app.main import app
+from litestar import status_codes as sc
+from litestar.testing import AsyncTestClient
 from mimesis import Generic
 from mimesis.locales import Locale
-from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from yarl import URL
 
+if TYPE_CHECKING:
+    from litestar import Litestar
+
+app.debug = True
+
+
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
 APP_DIR: Path = BASE_DIR / "app"
-SCREENSHOT_DIR: Path = APP_DIR / "tests" / "failure_screenshots"
+TESTS_DIR: Path = APP_DIR / "tests"
+SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
 
 
 def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(scope="function")
+async def aclient() -> AsyncIterator[AsyncTestClient[Litestar]]:
+    """асинхронный тестовый клиент для Unit-тестов Litestar"""
+    async with AsyncTestClient(app=app) as client:
+        yield client
+
+
+@pytest.fixture(scope="function")
+def status_code():
+    """коды статусов в Litestar"""
+    return sc
 
 
 @pytest.fixture
@@ -126,3 +153,19 @@ def splinter_driver_kwargs():
 def pytest_runtest_setup(item):
     """Синхронный хук pytest — запускаем асинхронную очистку."""
     clean_screenshots(SCREENSHOT_DIR)
+
+
+def pytest_collection_modifyitems(config, items):
+    """
+    Автоматически добавляет маркер 'func' / 'unit' ко всем тестам,
+    находящимся в директории app/tests/{func,unit}.
+    """
+
+    for dir in ["func", "unit"]:
+        target_dir = TESTS_DIR / dir
+        for item in items:
+            # item.path — это абсолютный путь к файлу теста
+            # Проверяем, находится ли файл внутри целевой директории
+            if target_dir in item.path.parents:
+                # add_marker безопасен: если маркер уже есть, дубликат не добавится
+                item.add_marker(getattr(pytest.mark, dir))

@@ -1,7 +1,7 @@
 [project]
 name = "tdd"
-version = "0.1.0"
-description = "Add your description here"
+version = "0.1.1"
+description = "изучение книги TDD-with-Python, но с Litestar вместо Django"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -12,6 +12,11 @@ dependencies = [
   "ipdb>=0.13.13",
   "litestar[attrs,brotli,jinja,jwt,picologging,pydantic,sqlalchemy]>=2.23.0",
   "uvicorn>=0.51.0",
+]
+
+[tool.uv]
+override-dependencies = [
+  "gherkin-official>=30.0.0",
 ]
 
 [tool.pytest.ini_options]
@@ -28,6 +33,7 @@ markers = [
   "unit: unit (inside) tests",
   "db: test DB usage",
   "exception: check for expected exceptions",
+  "anyio: асинхронные unit-тесты"
 ]
 testpaths = ["app/tests/unit", "app/tests/func"]
 python_files = ["*_tests.py"]
@@ -43,7 +49,6 @@ disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 dev = [
   "ipdb>=0.13.13",
   "mimesis>=21.0.0",
-  "pytest-asyncio>=1.4.0",
   "pytest-bdd>=8.1.0",
   "pytest-order>=1.5.0",
   "pytest-randomly>=4.1.0",
@@ -57,7 +62,3 @@ dev = [
   "yarl>=1.25.1",
 ]
 
-[tool.uv]
-override-dependencies = [
-  "gherkin-official>=30.0.0",
-]

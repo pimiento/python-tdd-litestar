@@ -1,4 +1,4 @@
-from litestar import Controller, get
+from litestar import Controller, MediaType, get
 
 
 class HealthController(Controller):
@@ -7,6 +7,7 @@ class HealthController(Controller):
     @get(
         path=["/статус-сервера", "/статус-сервера/", "/health", "/health/"],
         name="health",
+        media_type=MediaType.TEXT,
     )
     async def health(self) -> str:
         """возвращает OK"""

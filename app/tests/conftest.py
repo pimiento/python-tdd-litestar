@@ -31,13 +31,13 @@ def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
 
 
-@pytest.fixture
-def anyio_backend():
-    return "asyncio"
+@pytest.fixture(scope="session", name="app")
+def lsapp() -> Litestar:
+    return app
 
 
-@pytest.fixture(scope="function")
-async def aclient() -> AsyncIterator[AsyncTestClient[Litestar]]:
+@pytest.fixture(scope="session")
+async def aclient(app: Litestar) -> AsyncIterator[AsyncTestClient[Litestar]]:
     """асинхронный тестовый клиент для Unit-тестов Litestar"""
     async with AsyncTestClient(app=app) as client:
         yield client
@@ -49,7 +49,7 @@ def status_code():
     return sc
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def url_for(live_server) -> Callable[[str], str]:
     """Возвращает функцию"""
 

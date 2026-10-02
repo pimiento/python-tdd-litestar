@@ -1,3 +1,7 @@
+import asyncio
+import logging
+import os
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -6,15 +10,28 @@ from main import app
 from mimesis import Generic
 from mimesis.locales import Locale
 from selenium import webdriver
-from selenium.webdriver import FirefoxOptions
+from selenium.webdriver.chrome.options import Options
 from yarl import URL
 
-# .../app
-BASE_DIR = Path(__file__).resolve().parents[2]
+BASE_DIR: Path = Path(__file__).resolve().parents[2]
+APP_DIR: Path = BASE_DIR / "app"
+SCREENSHOT_DIR: Path = APP_DIR / "tests" / "failure_screenshots"
 
 
 def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
+
+
+@pytest.fixture
+def url_for(live_server) -> Callable[[str], str]:
+    """Возвращает функцию"""
+
+    def _url_for(route_name: str, **path_params) -> str:
+        """"""
+        path = app.route_reverse(route_name, **path_params)
+        return f"{live_server.url}{path}"
+
+    return _url_for
 
 
 @pytest.fixture(scope="function")
@@ -34,7 +51,7 @@ def base_dir() -> Path:
 def app_dir() -> Path:
     """возвращает BASE_DIR / 'app' для работы с путями"""
 
-    return BASE_DIR / "app"
+    return APP_DIR
 
 
 @pytest.fixture(scope="session")
@@ -52,7 +69,7 @@ def live_server(port) -> object:
 
 @pytest.fixture(scope="session")
 def splinter_webdriver() -> str:
-    return "firefox"
+    return "chrome"
 
 
 @pytest.fixture(scope="session")
@@ -60,21 +77,52 @@ def splinter_make_screenshot_on_failure() -> bool:
     return True
 
 
+def clean_screenshots(screenshot_dir: Path) -> None:
+    """Синхронно удаляет всё содержимое директории screenshot_dir (аналог rm -rf dir/*)."""
+    if not screenshot_dir.exists():
+        return
+
+    for entry in os.scandir(screenshot_dir):
+        path = Path(entry.path)
+        try:
+            if entry.is_dir(follow_symlinks=False):
+                # Рекурсивно удаляем поддиректории
+                shutil.rmtree(path)
+            else:
+                # Удаляем файлы
+                os.remove(path)
+        except OSError as e:
+            # Можно логировать ошибку или просто игнорировать, если нужно «как rm -f»
+            logging.exception("Не удалось удалить %s", path)
+
+
+@pytest.fixture(scope="session")
+def splinter_screenshot_dir(request):
+    return SCREENSHOT_DIR
+
+
 @pytest.fixture(scope="session")
 def splinter_driver_kwargs():
     """Override Firefox WebDriver options"""
-    opts = FirefoxOptions()
-    opts.add_argument("--headless")
-    return {"options": opts}
+    chrome_options = Options()
+    chrome_options.add_argument("--headless=new")
+    chrome_options.add_argument("--disable-gpu")
+    chrome_options.add_argument("--disable-extensions")
+    chrome_options.add_argument(
+        "--disable-crash-reporter"
+    )  # Отключает репортер падений
+    chrome_options.add_argument("--no-crash-upload")
+    chrome_options.add_argument("--log-level=3")  # Отключает лишние логи
+    chrome_options.add_argument("--silent")
+    chrome_options.add_argument("--no-sandbox")
+    chrome_options.add_argument("--disable-dev-shm-usage")
+    chrome_options.add_argument("--disable-background-timer-throttling")
+    chrome_options.add_argument("--disable-backgrounding-occluded-windows")
+    chrome_options.add_argument("--disable-renderer-backgrounding")
+    chrome_options.add_argument("--disable-client-side-phishing-detection")
+    return {"options": chrome_options}
 
 
-@pytest.fixture
-def url_for(live_server) -> Callable[[str], str]:
-    """Возвращает функцию"""
-
-    def _url_for(route_name: str, **path_params) -> str:
-        """"""
-        path = app.route_reverse(route_name, **path_params)
-        return f"{live_server.url}{path}"
-
-    return _url_for
+def pytest_runtest_setup(item):
+    """Синхронный хук pytest — запускаем асинхронную очистку."""
+    clean_screenshots(SCREENSHOT_DIR)

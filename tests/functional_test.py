@@ -1,8 +1,8 @@
 import math
 import time
 
-import pytest
 import httpx
+import pytest
 from rich.progress import track
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
@@ -30,6 +30,15 @@ def wait_submit_reload(finder: callable) -> None:
         except AssertionError, WebDriverException:
             return
         time.sleep(freq)
+
+
+def input_todo(page: WebElement, text: str) -> None:
+    box_id = "id_new_item"
+    inputbox = try_find_element(page, By.ID, box_id)
+    assert inputbox.get_attribute("placeholder") == "Enter a to-do item"
+    inputbox.send_keys(text)
+    inputbox.submit()
+    wait_submit_reload(lambda: page.find_element(By.ID, box_id))
 
 
 def try_find_element(
@@ -67,15 +76,6 @@ def test_home_page_is_to_do_page(live_server, browser):
     assert "To-Do" in home_page.title
     header_text = try_find_element(home_page, By.TAG_NAME, "h1").text
     assert "To-Do" in header_text
-
-
-def input_todo(page: WebElement, text: str) -> None:
-    box_id = "id_new_item"
-    inputbox = try_find_element(page, By.ID, box_id)
-    assert inputbox.get_attribute("placeholder") == "Enter a to-do item"
-    inputbox.send_keys(text)
-    inputbox.submit()
-    wait_submit_reload(lambda: page.find_element(By.ID, box_id))
 
 
 def assert_row_in_table(page: WebElement, row_text: str, reason: str | None = None):

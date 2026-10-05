@@ -13,6 +13,7 @@ from litestar.testing import AsyncTestClient
 from mimesis import Generic
 from mimesis.locales import Locale
 from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.support.ui import WebDriverWait
 from yarl import URL
 
 if TYPE_CHECKING:
@@ -29,6 +30,7 @@ SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
 
 def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
+    parser.addoption("--wait-seconds", action="store", default="5")
 
 
 @pytest.fixture(scope="session", name="app")
@@ -84,6 +86,11 @@ def app_dir() -> Path:
 @pytest.fixture(scope="session")
 def port(pytestconfig):
     return int(pytestconfig.getoption("port"))
+
+
+@pytest.fixture(scope="session")
+def wait_seconds(pytestconfig):
+    return int(pytestconfig.getoption("wait_seconds"))
 
 
 @pytest.fixture(scope="session")
@@ -148,6 +155,11 @@ def splinter_driver_kwargs():
     chrome_options.add_argument("--disable-renderer-backgrounding")
     chrome_options.add_argument("--disable-client-side-phishing-detection")
     return {"options": chrome_options}
+
+
+@pytest.fixture(scope="function")
+def waiter(browser, wait_seconds) -> WebDriverWait:
+    return WebDriverWait(browser.driver, timeout=wait_seconds)
 
 
 def pytest_runtest_setup(item):

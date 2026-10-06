@@ -30,7 +30,7 @@ SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
 
 def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
-    parser.addoption("--wait-seconds", action="store", default="5")
+    parser.addoption("--wait-seconds", action="store", default="1")
 
 
 @pytest.fixture(scope="session", name="app")
@@ -41,6 +41,16 @@ def lsapp() -> Litestar:
 @pytest.fixture(scope="session")
 async def aclient(app: Litestar) -> AsyncIterator[AsyncTestClient[Litestar]]:
     """асинхронный тестовый клиент для Unit-тестов Litestar"""
+    async with AsyncTestClient(app=app) as client:
+        yield client
+
+
+@pytest.fixture(scope="function")
+async def _aclient(app: Litestar) -> AsyncIterator[AsyncTestClient[Litestar]]:
+    """
+    асинхронный тестовый клиент для Unit-тестов Litestar
+    на уровне функции, а не сессии
+    """
     async with AsyncTestClient(app=app) as client:
         yield client
 
@@ -90,7 +100,7 @@ def port(pytestconfig):
 
 @pytest.fixture(scope="session")
 def wait_seconds(pytestconfig):
-    return int(pytestconfig.getoption("wait_seconds"))
+    return float(pytestconfig.getoption("wait_seconds"))
 
 
 @pytest.fixture(scope="session")

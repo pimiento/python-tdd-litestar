@@ -2,5 +2,9 @@
 
 {% block body %}
   <h1>To-Do</h1>
-  <input id="id_new_item" placeholder="Введите to-do элемент">
+  <form method="POST" id="id_new_item_form">
+    {{ csrf_input | safe }}
+    <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
+  </form>
+  <table id="id_list_table"></table>
 {% endblock body %}

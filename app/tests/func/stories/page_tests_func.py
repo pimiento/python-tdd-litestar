@@ -1,4 +1,5 @@
 import re
+from collections.abc import AsyncIterator, Callable
 
 from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -7,6 +8,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
+from splinter.driver import DriverAPI
 
 scenarios("../")
 
@@ -19,7 +21,7 @@ def cleaner(expected_text: str) -> str:
 @given(
     parsers.parse("я захожу на страницу {page_name}"),
 )
-def get_page(browser, url_for, page_name: str):
+def get_page(browser: DriverAPI, url_for: Callable[[str], str], page_name: str):
     """заходим по адресу page_name"""
     browser.visit(url_for(page_name))
 
@@ -29,14 +31,22 @@ def get_page(browser, url_for, page_name: str):
         "я захожу на страницу {page_name} с параметром {param_name}={param_value}"
     ),
 )
-def get_page(browser, url_for, page_name: str, param_name: str, param_value: str):
+def get_page(
+    browser: DriverAPI,
+    url_for: Callable[[str], str],
+    page_name: str,
+    param_name: str,
+    param_value: str,
+):
     """заходим по адресу page_name + param"""
     browser.visit(url_for(page_name, **{param_name: param_value}))
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
 @given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
-def enter_text_into_id(browser, waiter: WebDriverWait, elem_id: str, input_text: str):
+def enter_text_into_id(
+    browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
+):
     clean_text = input_text
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
     element.send_keys(clean_text)
@@ -46,7 +56,7 @@ def enter_text_into_id(browser, waiter: WebDriverWait, elem_id: str, input_text:
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
 @given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
 def enter_quotted_text_into_id(
-    browser, waiter: WebDriverWait, elem_id: str, input_text: str
+    browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
 ):
     clean_text = cleaner(input_text)
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
@@ -138,6 +148,45 @@ def _parse_attribute(rule: str):
 
 
 # ============================================================
+#                 НАЛИЧИЕ ЭЛЕМЕНТА
+# ============================================================
+
+_EXISTENCE_PATTERNS = [
+    # 'есть элемент с id=foo'
+    (
+        re.compile(r"""^есть\s+элемент\s+с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.ID, m.group(2)),
+    ),
+    # 'есть элемент с классом foo'
+    (
+        re.compile(r"""^есть\s+элемент\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.CLASS_NAME, m.group(2)),
+    ),
+    # 'есть элемент с css селектором ...'
+    (
+        re.compile(
+            r"""^есть\s+элемент\s+с\s+css\s+селектором\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CSS_SELECTOR, m.group(2)),
+    ),
+    # 'есть тэг h1'
+    (
+        re.compile(r"""^есть\s+тэг\s+(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.TAG_NAME, m.group(2)),
+    ),
+]
+
+
+def _parse_existence(rule: str):
+    """Если правило — 'есть элемент/тэг ...', вернуть (by, value), иначе None."""
+    for pattern, builder in _EXISTENCE_PATTERNS:
+        m = pattern.match(rule)
+        if m:
+            return builder(m)
+    return None
+
+
+# ============================================================
 #                   ПОИСК ЭЛЕМЕНТА
 # ============================================================
 
@@ -146,11 +195,12 @@ def _find_in(waiter: WebDriverWait, parent, by, value):
     """Ждёт появления элемента (by, value) внутри parent (или на странице)."""
     if parent is None:
         return waiter.until(EC.presence_of_element_located((by, value)))
-    return waiter.until(
-        lambda d: (
-            parent.find_element(by, value) if parent.find_elements(by, value) else False
-        )
-    )
+
+    def _child_present(d):
+        children = parent.find_elements(by, value)
+        return children[0] if children else False
+
+    return waiter.until(_child_present)
 
 
 # ============================================================
@@ -158,7 +208,9 @@ def _find_in(waiter: WebDriverWait, parent, by, value):
 # ============================================================
 
 
-def _check_visible_text(waiter: WebDriverWait, element, browser, expected: str):
+def _check_visible_text(
+    waiter: WebDriverWait, element, browser: DriverAPI, expected: str
+):
     """
     'вижу текст' — текст должен быть ВИДИМ.
     Если задан контейнер — ищем внутри него видимый элемент с текстом.
@@ -194,7 +246,7 @@ def _check_visible_text(waiter: WebDriverWait, element, browser, expected: str):
     waiter.until(_visible_somewhere)
 
 
-def _check_source_text(browser, element, expected: str):
+def _check_source_text(browser: DriverAPI, element, expected: str):
     """
     'есть текст' — текст должен присутствовать в исходнике HTML.
     Если задан контейнер — проверяем outerHTML контейнера.
@@ -238,7 +290,7 @@ def _check_attribute(waiter: WebDriverWait, element, attr_name: str, expected: s
 
 
 @then(parsers.parse("на странице {rules}"))
-def page_checker(browser, waiter: WebDriverWait, rules: str):
+def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
     """
     Примеры правил (разделяются ';'):
 
@@ -251,6 +303,13 @@ def page_checker(browser, waiter: WebDriverWait, rules: str):
             есть текст "Введите to-do элемент" без кавычек
 
         я вижу текст "Контакты"; вижу "Главная"
+
+        есть тэг h1
+
+        есть элемент с id=element_id
+
+        есть элемент с id=id_list_table; в тэге tr;
+            есть текст "1: Buy peacock feathers" без кавычек
     """
 
     element = None  # накопленный контейнер
@@ -266,6 +325,15 @@ def page_checker(browser, waiter: WebDriverWait, rules: str):
         if locator is not None:
             by, value = locator
             element = _find_in(waiter, element, by, value)
+            continue
+
+        # 1.5) проверка наличия элемента? (+++ НОВОЕ)
+        existence = _parse_existence(rule)
+        if existence is not None:
+            by, value = existence
+            _find_in(waiter, element, by, value)
+            # контекст НЕ сбрасываем: после этого может идти
+            # '; есть текст ...' или '; атрибут ...'
             continue
 
         # 2) атрибут?

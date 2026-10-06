@@ -34,18 +34,22 @@ def get_page(browser, url_for, page_name: str, param_name: str, param_value: str
     browser.visit(url_for(page_name, **{param_name: param_value}))
 
 
-@given(parsers.parse("я ввожу в элемент с id={_id} текст {_text}"))
-def enter_text_into_id(browser, waiter: WebDriverWait, _id: str, _text: str):
-    clean_text = _text
-    element = waiter.until(EC.presence_of_element_located((By.ID, _id)))
+@when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
+@given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
+def enter_text_into_id(browser, waiter: WebDriverWait, elem_id: str, input_text: str):
+    clean_text = input_text
+    element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
     element.send_keys(clean_text)
     element.submit()
 
 
-@given(parsers.parse("я ввожу в элемент с id={_id} текст {_text} без кавычек"))
-def enter_quotted_text_into_id(browser, waiter: WebDriverWait, _id: str, _text: str):
-    clean_text = cleaner(_text)
-    element = waiter.until(EC.presence_of_element_located((By.ID, _id)))
+@when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
+@given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
+def enter_quotted_text_into_id(
+    browser, waiter: WebDriverWait, elem_id: str, input_text: str
+):
+    clean_text = cleaner(input_text)
+    element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
     element.send_keys(clean_text)
     element.submit()
 

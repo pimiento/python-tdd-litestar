@@ -333,3 +333,6 @@ dkms.conf
 *.wx64fsl
 *.wx32fsl
 
+
+\#*
+.#*

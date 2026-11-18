@@ -118,7 +118,7 @@ alias w := watch
 # Запустить watchexec с автоматическим запуском тестов
 [arg("args", help="аргументы для вызова pytest", long)]
 unit-watch port=port args=pytest_args:
-    -watchexec --exts py,html,css,js,feature -- uv run pytest -m 'unit' {{args}}
+    -watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
 
 alias uw := unit-watch
 alias wu := unit-watch

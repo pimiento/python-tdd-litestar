@@ -53,8 +53,8 @@ def enter_text_into_id(
     element.submit()
 
 
-@when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
-@given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
+@when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text} без кавычек"))
+@given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text} без кавычек"))
 def enter_quotted_text_into_id(
     browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
 ):

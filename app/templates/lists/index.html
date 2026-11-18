@@ -6,5 +6,7 @@
     {{ csrf_input | safe }}
     <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
   </form>
-  <table id="id_list_table"></table>
+  <table id="id_list_table">
+    <tr><td>1: {{ new_item_text }}</td></tr>
+  </table>
 {% endblock body %}

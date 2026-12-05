@@ -1,7 +1,6 @@
 import pytest
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize("uri", ["статус-сервера", "статус-сервера/"])
 async def test_health_check(aclient, status_code, uri):
     response = await aclient.get(uri)
@@ -9,7 +8,6 @@ async def test_health_check(aclient, status_code, uri):
     assert response.text == "сервер работает"
 
 
-@pytest.mark.anyio
 @pytest.mark.parametrize("uri", ["/health", "/health/"])
 async def test_health_check(aclient, status_code, uri):
     response = await aclient.get(uri)

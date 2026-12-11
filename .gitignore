@@ -337,3 +337,4 @@ dkms.conf
 \#*
 .#*
 *.code-workspace
+*.sqlite

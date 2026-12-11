@@ -12,18 +12,20 @@ export SE_AVOID_STATS := "true"
 export PYTHONPATH := justfile_directory() / "app"
 
 # Запуск проекта
-[arg("port", help="номер IP-порта", pattern='\d+')]
-run port=port:
+[arg("port", help="номер IP-порта", pattern='\d+'),
+arg("app_env", help="значение APP_ENV", pattern='\w+')]
+run port=port app_env="prod":
   @echo "LiteStar сервер запускается {{PYTHONPATH}}"
-  @uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
+  @APP_ENV={{app_env}} uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
   @just sleep {{port}}
 	
 alias runserver := run
 alias r := run
 alias start := run
 
-[arg("port", help="номер IP-порта", pattern='\d+')]
-debug port=port:
+[arg("port", help="номер IP-порта", pattern='\d+'),
+arg("app_env", help="значение APP_ENV", pattern='\w+')]
+debug port=port app_env="prod":
   @echo "LiteStar сервер запускается {{PYTHONPATH}}"
   uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app &
   @if just sleep {{port}}; then \
@@ -34,6 +36,7 @@ debug port=port:
   fi
   @just stop {{port}}
 
+alias d := debug
 
 # Остановить проект
 stop port=port:
@@ -91,7 +94,7 @@ sleep port=port:
 # Запуск тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
-test port=port args=pytest_args: (run port) && (stop port)
+test port=port args=pytest_args: (run port "test") && (stop port)
   -uv run pytest --port={{port}} {{args}}
   @just stop {{port}}
 
@@ -100,7 +103,7 @@ alias t := test
 
 # Запуск только функциональных тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
-test-func port=port: (run port)
+test-func port=port: (run port "test")
   @just test {{port}} --args="-m func"
 
 alias func := test-func
@@ -108,7 +111,7 @@ alias f := test-func
 
 # Запуск только unit-тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
-test-unit port=port: (run port)
+test-unit port=port: (run port "test")
   @just test {{port}} --args="-m unit -n=auto"
 
 alias unit := test-unit
@@ -119,19 +122,26 @@ alias u := test-unit
 makemigrations message="auto":
   uv run alembic revision --autogenerate -m "{{message}}"
 
+alias mm := makemigrations
+
 # Создать миграции для тестовой БД (используется TEST_DB_URL)
 [arg("message", help="сообщение миграции")]
 makemigrations-test message="auto":
   APP_ENV=test uv run alembic revision --autogenerate -m "{{message}}"
 
+alias mmt := makemigrations-test
+
 # Применить миграции к продовой БД (PROD_DB_URL)
 migrate:
   uv run alembic upgrade head
+
+alias m := migrate
 
 # Применить миграции к тестовой БД (TEST_DB_URL)
 migrate-test:
   APP_ENV=test uv run alembic upgrade head
 
+alias mt := migrate-test
 
 # Показать текущую ревизию Alembic. Если передан аргумент — запустить с APP_ENV=test
 alembic-current env="":
@@ -141,7 +151,7 @@ alembic-current env="":
 # Запустить watchexec с автоматическим запуском тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
-watch port=port args=pytest_args: (run port) && (stop port)
+watch port=port args=pytest_args: (run port "test") && (stop port)
   -watchexec --exts py,html,css,js,feature -- uv run pytest --port={{port}} {{args}}
 
 alias w := watch
@@ -149,7 +159,7 @@ alias w := watch
 
 # Запустить watchexec с автоматическим запуском тестов
 [arg("args", help="аргументы для вызова pytest", long)]
-unit-watch port=port args=pytest_args:
+unit-watch port=port args=pytest_args: (run port "test") && (stop port)
   -watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
 
 alias uw := unit-watch

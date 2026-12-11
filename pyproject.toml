@@ -59,6 +59,7 @@ disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 
 [dependency-groups]
 dev = [
+  "aiosqlite>=0.22.1",
   "beautifulsoup4>=4.15.0",
   "ipdb>=0.13.13",
   "mimesis>=21.0.0",

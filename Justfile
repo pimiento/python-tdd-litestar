@@ -22,6 +22,19 @@ alias runserver := run
 alias r := run
 alias start := run
 
+[arg("port", help="номер IP-порта", pattern='\d+')]
+debug port=port:
+  @echo "LiteStar сервер запускается {{PYTHONPATH}}"
+  uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app &
+  @if just sleep {{port}}; then \
+    echo "Сервер успешно запущен и отвечает на порту {{port}}"; \
+  else \
+    echo "Ошибка: сервер не отвечает на порту {{port}}" >&2; \
+    exit 1; \
+  fi
+  @just stop {{port}}
+
+
 # Остановить проект
 stop port=port:
   @echo 'Останавливаем сервер'

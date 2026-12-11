@@ -336,3 +336,4 @@ dkms.conf
 
 \#*
 .#*
+*.code-workspace

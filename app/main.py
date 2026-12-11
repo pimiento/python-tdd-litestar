@@ -1,11 +1,16 @@
 from pathlib import Path
 
-from litestar import Litestar, Response, get
+from advanced_alchemy.extensions.litestar import (
+    SQLAlchemyAsyncConfig,
+    SQLAlchemyPlugin,
+)
+from controllers import HealthController, ListsController
+from db.config import get_database_url
+from db.todo import Base
+from litestar import Litestar
 from litestar.config.csrf import CSRFConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.template.config import TemplateConfig
-
-from controllers import HealthController, ListsController
 
 BASE_DIR: Path = Path(__file__).resolve().parents[1]
 APP_DIR: Path = BASE_DIR / "app"
@@ -18,8 +23,21 @@ template_config: TemplateConfig = TemplateConfig(
     directory=TEMPLATES_DIR,
     engine=template_engine,
 )
+
+# Плагин advanced-alchemy создаёт async-engine по URL из APP_ENV/TEST_DB_URL
+# и регистрирует зависимости `db_session` / `db_engine` для Litestar.
+# Благодаря этому SQLAlchemyAsyncRepository (см. `db.todo.TodoRepository`)
+# получает сессию, подключённую к PostgreSQL.
+db_config = SQLAlchemyAsyncConfig(
+    connection_string=get_database_url(),
+    metadata=Base.metadata,
+    create_all=False,
+)
+db_plugin = SQLAlchemyPlugin(config=db_config)
+
 app = Litestar(
     route_handlers=[HealthController, ListsController],
+    plugins=[db_plugin],
     csrf_config=csrf_config,
     template_config=template_config,
 )

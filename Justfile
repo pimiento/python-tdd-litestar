@@ -101,9 +101,23 @@ test-unit port=port: (run port)
 alias unit := test-unit
 alias u := test-unit
 
-# Создать миграции
-makemigrations:
-    uv run manage.py makemigrations
+# Создать миграции (используется PROD_DB_URL)
+[arg("message", help="сообщение миграции")]
+makemigrations message="auto":
+    uv run alembic revision --autogenerate -m "{{message}}"
+
+# Создать миграции для тестовой БД (используется TEST_DB_URL)
+[arg("message", help="сообщение миграции")]
+makemigrations-test message="auto":
+    APP_ENV=test uv run alembic revision --autogenerate -m "{{message}}"
+
+# Применить миграции к продовой БД (PROD_DB_URL)
+migrate:
+    uv run alembic upgrade head
+
+# Применить миграции к тестовой БД (TEST_DB_URL)
+migrate-test:
+    APP_ENV=test uv run alembic upgrade head
 
 
 # Запустить watchexec с автоматическим запуском тестов

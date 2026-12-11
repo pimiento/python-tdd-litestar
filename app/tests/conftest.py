@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import shutil
@@ -6,8 +5,20 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from dotenv import load_dotenv
+
+BASE_DIR: Path = Path(__file__).resolve().parents[2]
+APP_DIR: Path = BASE_DIR / "app"
+TESTS_DIR: Path = APP_DIR / "tests"
+SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
+
+# Подхватываем .env и помечаем окружение тестовым ДО импорта app.main:
+# app/db/config.py выбирает TEST_DB_URL именно по APP_ENV, а SQLAlchemy-плагин
+# создаёт engine при импорте приложения.
+load_dotenv(BASE_DIR / ".env")
+os.environ["APP_ENV"] = "test"
+
 import pytest
-from app.main import app
 from litestar import status_codes as sc
 from litestar.testing import AsyncTestClient
 from mimesis import Generic
@@ -16,16 +27,14 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from yarl import URL
 
+from app.main import app
+
 if TYPE_CHECKING:
     from litestar import Litestar
 
+logger = logging.getLogger(__name__)
+
 app.debug = True
-
-
-BASE_DIR: Path = Path(__file__).resolve().parents[2]
-APP_DIR: Path = BASE_DIR / "app"
-TESTS_DIR: Path = APP_DIR / "tests"
-SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
 
 
 def pytest_addoption(parser):
@@ -36,6 +45,18 @@ def pytest_addoption(parser):
 @pytest.fixture(scope="session", name="app")
 def lsapp() -> Litestar:
     return app
+
+
+@pytest.fixture(scope="session")
+def test_db_url() -> str:
+    """URL тестовой БД из переменной окружения TEST_DB_URL (.env)."""
+    url = os.getenv("TEST_DB_URL")
+    if not url:
+        raise RuntimeError(
+            "Не задана переменная окружения TEST_DB_URL. "
+            f"Добавьте её в {BASE_DIR / '.env'}."
+        )
+    return url
 
 
 @pytest.fixture(scope="session")
@@ -66,7 +87,7 @@ def url_for(live_server) -> Callable[[str], str]:
     """Возвращает функцию"""
 
     def _url_for(route_name: str, **path_params) -> str:
-        """"""
+        """Строит абсолютный URL по имени маршрута."""
         path = app.route_reverse(route_name, **path_params)
         return f"{live_server.url}{path}"
 
@@ -135,9 +156,9 @@ def clean_screenshots(screenshot_dir: Path) -> None:
             else:
                 # Удаляем файлы
                 os.remove(path)
-        except OSError as e:
+        except OSError:
             # Можно логировать ошибку или просто игнорировать, если нужно «как rm -f»
-            logging.exception("Не удалось удалить %s", path)
+            logger.exception("Не удалось удалить %s", path)
 
 
 @pytest.fixture(scope="session")

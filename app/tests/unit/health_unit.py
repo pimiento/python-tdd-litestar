@@ -1,18 +1,19 @@
 import pytest
 
 
-@pytest.mark.parametrize("uri", ["статус-сервера", "статус-сервера/"])
-async def test_health_check(aclient, status_code, uri):
+@pytest.mark.parametrize(
+    ("uri", "expected_text"),
+    [
+        ("статус-сервера", "сервер работает"),
+        ("статус-сервера/", "сервер работает"),
+        ("/health", "OK"),
+        ("/health/", "OK"),
+    ],
+)
+async def test_health_check(aclient, status_code, uri, expected_text):
     response = await aclient.get(uri)
     assert response.status_code == status_code.HTTP_200_OK
-    assert response.text == "сервер работает"
-
-
-@pytest.mark.parametrize("uri", ["/health", "/health/"])
-async def test_health_check(aclient, status_code, uri):
-    response = await aclient.get(uri)
-    assert response.status_code == status_code.HTTP_200_OK
-    assert response.text == "OK"
+    assert response.text == expected_text
 
 
 def test_status_url_reverse(url_for, live_server):

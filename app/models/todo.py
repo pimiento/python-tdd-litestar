@@ -1,5 +1,9 @@
-from msgspec import Struct, field
+from typing import Annotated
 
+from db.todo import Todo
+from litestar.dto import DTOConfig
+from litestar.plugins.sqlalchemy import SQLAlchemyDTO
 
-class TodoItem(Struct):
-    text: str = field(name="item_text")
+TodoWriteDTO = SQLAlchemyDTO[
+    Annotated[Todo, DTOConfig(exclude={"id"}, rename_fields={"text": "item_text"})]
+]

@@ -1,18 +1,21 @@
+from db.todo import Todo, TodoRepository
 from litestar import Controller, Request, get, post
 from litestar.datastructures import FormMultiDict
+from litestar.di import Provide
 from litestar.params import URLEncodedBody
 from litestar.response import Redirect, Template
-from models.todo import TodoItem
+from models.todo import TodoWriteDTO
+from sqlalchemy.ext.asyncio import AsyncSession
 
 
-@post("/add-item")
-async def add_item(data: FormMultiDict) -> Redirect:
-    item_text = data.get("item_text")
-    # ... здесь можно что-то сделать с item_text, например, сохранить в БД ...
-    return Redirect(path="/")
+# Функция-провайдер для репозитория
+async def provide_todo_repository(db_session: AsyncSession) -> TodoRepository:
+    return TodoRepository(session=db_session)
 
 
 class ListsController(Controller):
+
+    dependencies = {"todo_repository": Provide(provide_todo_repository)}
 
     @get(path=["/", ""], name="index")
     async def home_page(self) -> Template:
@@ -20,9 +23,14 @@ class ListsController(Controller):
             "lists/index.html", context={"new_item_text": "Новый элемент списка"}
         )
 
-    @post(path=["/", ""], name="post_new_item")
+    @post(path=["/", ""], name="post_new_item", dto=TodoWriteDTO)
     async def new_item(
-        self, request: Request, data: URLEncodedBody[TodoItem]
+        self,
+        request: Request,
+        data: URLEncodedBody[Todo],
+        todo_repository: TodoRepository,
     ) -> Template:
         # return Redirect(request.url_for("index"))
+        todo = Todo(text=data.text)
+        await todo_repository.add(todo)
         return Template("lists/index.html", context={"new_item_text": data.text})

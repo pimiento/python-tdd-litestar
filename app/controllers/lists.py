@@ -32,5 +32,5 @@ class ListsController(Controller):
     ) -> Template:
         # return Redirect(request.url_for("index"))
         todo = Todo(text=data.text)
-        await todo_repository.add(todo)
+        await todo_repository.add(todo, auto_commit=True)
         return Template("lists/index.html", context={"new_item_text": data.text})

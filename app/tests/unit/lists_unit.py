@@ -75,6 +75,6 @@ async def test_can_save_a_POST_request(
     item_text = rand_text()
     response = await aclient.post(home_page_url, data={"item_text": item_text})
     assert await todo_repository.count() == 1
-    new_item: Todo = todo_repository.get_one_or_none()
+    new_item: Todo = await todo_repository.get_one_or_none()
     assert new_item.text == item_text
-    assert item_text in response
+    assert item_text in response.text

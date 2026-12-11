@@ -14,73 +14,73 @@ export PYTHONPATH := justfile_directory() / "app"
 # Запуск проекта
 [arg("port", help="номер IP-порта", pattern='\d+')]
 run port=port:
-    @echo "LiteStar сервер запускается {{PYTHONPATH}}"
-    @uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
-    @just sleep {{port}}
-
+  @echo "LiteStar сервер запускается {{PYTHONPATH}}"
+  @uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
+  @just sleep {{port}}
+	
 alias runserver := run
 alias r := run
 alias start := run
 
 # Остановить проект
 stop port=port:
-    @echo 'Останавливаем сервер'
-    -@fuser -k {{port}}/tcp
+  @echo 'Останавливаем сервер'
+  -@fuser -k {{port}}/tcp
 
 alias stopserver := stop
 alias halt := stop
 
 # Информация о состоянии тестового LiteStar-сервера
 status port=port:
-    @fuser -u {{port}}/tcp || echo "Сервер на порту {{port}} не запущен"
+  @fuser -u {{port}}/tcp || echo "Сервер на порту {{port}} не запущен"
 
 alias s := status
 
 # Проверка линтером
 check:
-    @echo Running project linters...
-    @uv run ruff check .
+  @echo Running project linters...
+  @uv run ruff check .
 
 alias ch := check
 
 # Красиво подождать 5 секунд
 [arg("port", help="номер IP-порта", pattern='\d+')]
 sleep port=port:
-    #!/usr/bin/env -S uv run --script
-    # /// script
-    # requires-python = ">=3.14"
-    # dependencies = [
-    #     "requests>=2.34.2",
-    #     "rich>=15.0.0",
-    # ]
-    # ///
-    import math
-    import sys
-    import time
+  #!/usr/bin/env -S uv run --script
+  # /// script
+  # requires-python = ">=3.14"
+  # dependencies = [
+  #     "requests>=2.34.2",
+  #     "rich>=15.0.0",
+  # ]
+  # ///
+  import math
+  import sys
+  import time
 
-    import requests
-    from rich.progress import track
+  import requests
+  from rich.progress import track
 
-    MAX = 1
-    FREQ = 0.05
+  MAX = 1
+  FREQ = 0.05
 
-    for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
-        try:
-            res = requests.get("http://localhost:{{port}}/статус-сервера", timeout=(2, 4))
-        except requests.exceptions.RequestException:
-            time.sleep(FREQ)
-            continue
-        if res.ok:
-            sys.exit(0)
-        time.sleep(FREQ)
-    sys.exit(1)
+  for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
+      try:
+          res = requests.get("http://localhost:{{port}}/статус-сервера", timeout=(2, 4))
+      except requests.exceptions.RequestException:
+          time.sleep(FREQ)
+          continue
+      if res.ok:
+          sys.exit(0)
+      time.sleep(FREQ)
+  sys.exit(1)
 
 # Запуск тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
 test port=port args=pytest_args: (run port) && (stop port)
-    -uv run pytest --port={{port}} {{args}}
-    @just stop {{port}}
+  -uv run pytest --port={{port}} {{args}}
+  @just stop {{port}}
 
 alias tests := test
 alias t := test
@@ -88,7 +88,7 @@ alias t := test
 # Запуск только функциональных тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
 test-func port=port: (run port)
-    @just test {{port}} --args="-m func"
+  @just test {{port}} --args="-m func"
 
 alias func := test-func
 alias f := test-func
@@ -96,7 +96,7 @@ alias f := test-func
 # Запуск только unit-тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
 test-unit port=port: (run port)
-    @just test {{port}} --args="-m unit -n=auto"
+  @just test {{port}} --args="-m unit -n=auto"
 
 alias unit := test-unit
 alias u := test-unit
@@ -104,27 +104,32 @@ alias u := test-unit
 # Создать миграции (используется PROD_DB_URL)
 [arg("message", help="сообщение миграции")]
 makemigrations message="auto":
-    uv run alembic revision --autogenerate -m "{{message}}"
+  uv run alembic revision --autogenerate -m "{{message}}"
 
 # Создать миграции для тестовой БД (используется TEST_DB_URL)
 [arg("message", help="сообщение миграции")]
 makemigrations-test message="auto":
-    APP_ENV=test uv run alembic revision --autogenerate -m "{{message}}"
+  APP_ENV=test uv run alembic revision --autogenerate -m "{{message}}"
 
 # Применить миграции к продовой БД (PROD_DB_URL)
 migrate:
-    uv run alembic upgrade head
+  uv run alembic upgrade head
 
 # Применить миграции к тестовой БД (TEST_DB_URL)
 migrate-test:
-    APP_ENV=test uv run alembic upgrade head
+  APP_ENV=test uv run alembic upgrade head
+
+
+# Показать текущую ревизию Alembic. Если передан аргумент — запустить с APP_ENV=test
+alembic-current env="":
+  @{{ if env != "" { "APP_ENV=test uv run alembic current" } else { "uv run alembic current" } }}
 
 
 # Запустить watchexec с автоматическим запуском тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
 watch port=port args=pytest_args: (run port) && (stop port)
-    -watchexec --exts py,html,css,js,feature -- uv run pytest --port={{port}} {{args}}
+  -watchexec --exts py,html,css,js,feature -- uv run pytest --port={{port}} {{args}}
 
 alias w := watch
 
@@ -132,7 +137,7 @@ alias w := watch
 # Запустить watchexec с автоматическим запуском тестов
 [arg("args", help="аргументы для вызова pytest", long)]
 unit-watch port=port args=pytest_args:
-    -watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
+  -watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
 
 alias uw := unit-watch
 alias wu := unit-watch
@@ -140,4 +145,4 @@ alias wu := unit-watch
 # Показать это сообщение
 [default]
 help:
-    @just --list
+  @just --list

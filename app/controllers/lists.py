@@ -23,10 +23,8 @@ class ListsController(Controller):
     async def home_page(
         self, todo_repository: NamedDependency[TodoRepository]
     ) -> Template:
-        item: Todo = await todo_repository.get_one_or_none()
-        return Template(
-            "lists/index.html", context={"new_item_text": item.text if item else ""}
-        )
+        items: list[Todo] = await todo_repository.get_many()
+        return Template("lists/index.html", context={"items": items})
 
     @post(path=["/", ""], name="post_new_item", dto=TodoWriteDTO)
     async def new_item(

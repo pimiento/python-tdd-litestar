@@ -26,10 +26,10 @@ alias start := run
 [arg("port", help="номер IP-порта", pattern='\d+'),
 arg("app_env", help="значение APP_ENV", pattern='\w+')]
 debug port=port app_env="prod":
-  @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}})"
+  @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}} DEBUG_FLAG=true)"
   # Запускаем сервер на переднем плане. trap перехватывает SIGINT и SIGTERM.
   @trap 'echo "Останавливаем сервер..."; just stop {{port}}; exit 0' INT TERM; \
-  APP_ENV={{app_env}} uv run granian --host 127.0.0.1 --port {{port}} --interface asgi --no-ws --log-level=debug --access-log --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' main:app
+  APP_ENV={{app_env}} DEBUG_FLAG=true uv run granian --host 127.0.0.1 --port {{port}} --interface asgi --no-ws --log-level=debug --access-log --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' main:app
 
 alias d := debug
 

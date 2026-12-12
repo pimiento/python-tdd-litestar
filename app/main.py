@@ -17,8 +17,7 @@ BASE_DIR: Path = Path(__file__).resolve().parents[1]
 APP_DIR: Path = BASE_DIR / "app"
 TEMPLATES_DIR: Path = APP_DIR / "templates"
 
-APP_ENV = os.getenv("APP_ENV", "prod")
-DEBUG_FLAG = APP_ENV != "prod"
+DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
 
 logging_config = LoggingConfig(
     root={"level": "DEBUG" if DEBUG_FLAG else "INFO", "handlers": ["queue_listener"]},

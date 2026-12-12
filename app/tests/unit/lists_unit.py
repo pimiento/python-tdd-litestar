@@ -35,10 +35,10 @@ async def test_renders_form(home_page_soup):
     assert form.get("method", "").upper() == "POST"
 
 
-async def test_form_csrf(_abadclient, home_page_url):
-    _ = await _abadclient.get(home_page_url)
+async def test_form_csrf(abadclient, home_page_url):
+    _ = await abadclient.get(home_page_url)
     # Ищем первую csrftoken-куку вручную, чтобы обойти CookieConflict
-    csrf: str = _abadclient.cookies.get("csrftoken", "")
+    csrf: str = abadclient.cookies.get("csrftoken", "")
     assert csrf
 
 
@@ -69,6 +69,7 @@ async def test_can_save_a_POST_request(
     aclient, home_page_url: str, rand_text, todo_repository: TodoRepository
 ):
     item_text = rand_text()
+    assert await todo_repository.count() == 0
     response = await aclient.post(home_page_url, data={"item_text": item_text})
     assert await todo_repository.count() == 1
     new_item: Todo = await todo_repository.get_one_or_none()
@@ -90,5 +91,5 @@ async def test_redirects_after_POST(aclient, home_page_url, status_code, rand_te
 async def test_only_saves_items_when_necessary(
     abadclient, home_page_url: str, todo_repository: TodoRepository
 ):
-    abadclient.get(home_page_url)
+    await abadclient.get(home_page_url)
     assert await todo_repository.count() == 0

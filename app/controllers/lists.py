@@ -1,7 +1,7 @@
 from db.todo import Todo, TodoRepository
 from litestar import Controller, Request, get, post
 from litestar.datastructures import FormMultiDict
-from litestar.di import Provide
+from litestar.di import NamedDependency, Provide
 from litestar.params import URLEncodedBody
 from litestar.response import Redirect, Template
 from models.todo import TodoWriteDTO
@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 # Функция-провайдер для репозитория
-async def provide_todo_repository(db_session: AsyncSession) -> TodoRepository:
+async def provide_todo_repository(
+    db_session: NamedDependency[AsyncSession],
+) -> TodoRepository:
     return TodoRepository(session=db_session)
 
 
@@ -18,7 +20,9 @@ class ListsController(Controller):
     dependencies = {"todo_repository": Provide(provide_todo_repository)}
 
     @get(path=["/", ""], name="index")
-    async def home_page(self, todo_repository: TodoRepository) -> Template:
+    async def home_page(
+        self, todo_repository: NamedDependency[TodoRepository]
+    ) -> Template:
         item: Todo = await todo_repository.get_one_or_none()
         return Template(
             "lists/index.html", context={"new_item_text": item.text if item else ""}
@@ -29,7 +33,7 @@ class ListsController(Controller):
         self,
         request: Request,
         data: URLEncodedBody[Todo],
-        todo_repository: TodoRepository,
+        todo_repository: NamedDependency[TodoRepository],
     ) -> Redirect:
         todo = Todo(text=data.text)
         await todo_repository.add(todo, auto_commit=True)

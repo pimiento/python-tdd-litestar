@@ -1,13 +1,12 @@
 import logging
 import os
 import shutil
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dotenv import load_dotenv
-from httpx import Cookies
 
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
 APP_DIR: Path = BASE_DIR / "app"
@@ -21,7 +20,7 @@ load_dotenv(BASE_DIR / ".env")
 os.environ["APP_ENV"] = "test"
 
 import pytest
-from app.main import app
+from app.main import app, create_app
 from bs4 import BeautifulSoup
 from litestar import status_codes as sc
 from litestar.testing import AsyncTestClient
@@ -30,7 +29,7 @@ from mimesis.locales import Locale
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import (AsyncSession, async_sessionmaker,
+from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession,
                                     create_async_engine)
 from sqlalchemy.pool import NullPool, StaticPool
 from yarl import URL
@@ -38,11 +37,9 @@ from yarl import URL
 if TYPE_CHECKING:
     from litestar import Litestar
 
-from db import Base
+from db.base import Base
 
 logger = logging.getLogger(__name__)
-
-app.debug = True
 
 
 def pytest_addoption(parser):
@@ -72,24 +69,34 @@ async def home_page_url(url_for) -> str:
     return url_for("index")
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="function")
 async def home_page_soup(home_page_html) -> BeautifulSoup:
     return BeautifulSoup(home_page_html, "html.parser")
 
 
-@pytest.fixture(scope="function")
-async def async_session(test_db_url: str) -> AsyncIterator[AsyncSession]:
-    """Сессия, подключённая к тестовой БД из TEST_DB_URL.
+@pytest.fixture(scope="session")
+async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngine]:
+    """Engine тестовой БД из TEST_DB_URL (один на процесс/worker).
 
-    Схема создаётся при необходимости (``create_all`` идемпотентен),
-    а данные очищаются перед каждым тестом, чтобы результат не зависел
-    от предыдущих прогонов.
+    Схема создаётся один раз (``create_all`` идемпотентен), а накопленные
+    ранее данные вычищаются. Дальше каждый тест работает в собственной
+    транзакции (см. ``async_session``), поэтому данные между тестами
+    не протекают.
+
+    Под xdist (``-n=auto``) каждый worker получает собственный файл SQLite:
+    параллельные транзакции в одном файле упираются в ``database is locked``.
     """
     url = make_url(test_db_url)
+    is_sqlite: bool = url.get_backend_name() == "sqlite"
+
+    if is_sqlite and worker_id != "master":
+        root, ext = os.path.splitext(url.database or "")
+        url = url.set(database=f"{root}-{worker_id}{ext or '.sqlite'}")
+
     engine_kwargs: dict = {"echo": False, "poolclass": NullPool}
 
-    if url.get_backend_name() == "sqlite":
-        engine_kwargs["connect_args"] = {"check_same_thread": False}
+    if is_sqlite:
+        engine_kwargs["connect_args"] = {"check_same_thread": False, "timeout": 30}
         # Для in-memory SQLite нужен StaticPool: иначе каждое соединение
         # получит собственную пустую базу.
         if url.database in (None, "", ":memory:"):
@@ -102,81 +109,93 @@ async def async_session(test_db_url: str) -> AsyncIterator[AsyncSession]:
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
 
-    async_session_maker = async_sessionmaker(
-        engine,
-        expire_on_commit=False,
-        class_=AsyncSession,
-    )
-
     try:
-        async with async_session_maker() as session:
-            yield session
-            await session.rollback()
+        yield engine
     finally:
         await engine.dispose()
+        if is_sqlite and url.database not in (None, "", ":memory:"):
+            db_path = Path(url.database)
+            db_path.unlink(missing_ok=True)
+            # сайд-файлы WAL/SHM, еслиSQLite их успел создать
+            for suffix in ("-wal", "-shm"):
+                Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+
+
+@pytest.fixture(scope="function")
+async def async_session(db_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Сессия теста, изолированная транзакцией.
+
+    Открываем внешнюю транзакцию и биндим к ней сессию в режиме
+    ``create_savepoint``. Коммиты внутри теста (в т.ч. ``auto_commit=True``
+    в репозиториях) лишь освобождают SAVEPOINT и наружу не уходят, поэтому
+    откат внешней транзакции в teardown возвращает БД в исходное состояние.
+    """
+    async with db_engine.connect() as conn:
+        trans = await conn.begin()
+        session = AsyncSession(
+            bind=conn,
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await trans.rollback()
 
 
 @asynccontextmanager
 async def _client(
-    app: Litestar,
+    async_session: AsyncSession,
     *,
-    use_csrf: bool = False,
-    csrf_url: str | None = None,
-) -> AsyncIterator[AsyncTestClient[Litestar]]:
-    """Общая логика создания тестового клиента (с CSRF или без)."""
-    async with AsyncTestClient(app=app) as client:
-        if use_csrf and app.csrf_config and csrf_url:
-            resp = await client.get(csrf_url)
-            csrf_token = resp.cookies.get(app.csrf_config.cookie_name)
+    url_to_get_csrf: str | None = None,
+) -> AsyncGenerator[AsyncTestClient["Litestar"]]:
+    """Создает тестовый клиент с изолированной сессией БД."""
+
+    # 1. Создаем изолированное приложение для теста
+    # Передаем провайдер, который возвращает нашу тестовую сессию.
+    # В create_app это отключит SQLAlchemyPlugin.
+    test_app = create_app(db_session_provider=lambda: async_session)
+
+    # 2. Создаем клиент для этого приложения
+    async with AsyncTestClient(app=test_app) as client:
+        # 3. Настраиваем CSRF (если нужно)
+        if url_to_get_csrf and test_app.csrf_config:
+            resp = await client.get(url_to_get_csrf)
+            csrf_token = resp.cookies.get(test_app.csrf_config.cookie_name)
             if csrf_token:
-                client.headers[app.csrf_config.header_name] = csrf_token
-                client.cookies[app.csrf_config.cookie_name] = csrf_token
-        yield client
+                # Добавляем токен в заголовки и куки для следующих запросов
+                client.headers[test_app.csrf_config.header_name] = csrf_token
+                client.cookies[test_app.csrf_config.cookie_name] = csrf_token
 
-
-@pytest.fixture(scope="session")
-async def aclient(
-    app: Litestar, home_page_url: str
-) -> AsyncIterator[AsyncTestClient[Litestar]]:
-    """Асинхронный тестовый клиент (с поддержкой CSRF) для Unit-тестов Litestar."""
-    async with _client(app, use_csrf=True, csrf_url=home_page_url) as client:
+        # 4. Отдаем клиент в тест
         yield client
 
 
 @pytest.fixture(scope="function")
-async def _aclient(
-    app: Litestar, home_page_url: str
+async def aclient(
+    home_page_url: str, async_session: AsyncSession
 ) -> AsyncIterator[AsyncTestClient[Litestar]]:
-    """
-    Асинхронный тестовый клиент для Unit-тестов Litestar
-    на уровне функции, а не сессии.
-    !!!не использует CSRF!!!
-    """
-    async with _client(app, use_csrf=True, csrf_url=home_page_url) as client:
+    """Асинхронный тестовый клиент (с поддержкой CSRF) для Unit-тестов Litestar."""
+    async with _client(
+        async_session=async_session, url_to_get_csrf=home_page_url
+    ) as client:
         yield client
 
 
-@pytest.fixture(scope="session")
-async def abadclient(app: Litestar) -> AsyncIterator[AsyncTestClient[Litestar]]:
+@pytest.fixture(scope="function")
+async def abadclient(
+    app: Litestar, async_session: AsyncSession
+) -> AsyncIterator[AsyncTestClient[Litestar]]:
     """
     Асинхронный тестовый клиент для Unit-тестов Litestar.
     !!!не использует CSRF!!!
     """
-    async with _client(app, use_csrf=False) as client:
+    async with _client(async_session=async_session) as client:
         yield client
 
 
 @pytest.fixture(scope="function")
-async def _abadclient(app: Litestar) -> AsyncIterator[AsyncTestClient[Litestar]]:
-    """
-    Асинхронный тестовый клиент для Unit-тестов Litestar
-    на уровне функции, а не сессии.
-    """
-    async with _client(app, use_csrf=False) as client:
-        yield client
-
-
-@pytest.fixture(scope="module")
 async def home_page_html(aclient, home_page_url) -> str:
     response = await aclient.get(home_page_url)
     return response.content.decode("utf8")

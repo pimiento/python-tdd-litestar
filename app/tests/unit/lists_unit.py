@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
-from db.todo import Base, Todo, TodoRepository
+from db.todo import Todo, TodoRepository
 from models.todo import TodoWriteDTO
 
 
@@ -55,7 +55,6 @@ async def test_two_saves_create_two_rows(todo_repository: TodoRepository):
     obj2 = await todo_repository.add(dto2)
 
     assert obj1.id != obj2.id
-    assert obj1.id > 0 and obj2.id > 0
 
     rows = await todo_repository.list()
     assert len(rows) == 2

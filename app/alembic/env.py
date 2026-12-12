@@ -18,11 +18,12 @@ import sys
 from logging.config import fileConfig
 from pathlib import Path
 
-from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from alembic import context
 
 # Корень проекта добавляем в sys.path, чтобы `app.*` импортировался
 # независимо от текущей рабочей директории.
@@ -33,7 +34,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Подхватываем .env, чтобы не зависеть от того, кто и как запускает alembic.
 load_dotenv(PROJECT_ROOT / ".env")
 
-from app.db.todo import Base
+from app.db import *
 
 # Это объект Config из alembic.ini / pyproject.toml.
 config = context.config
@@ -41,9 +42,7 @@ config = context.config
 # Настраиваем логирование, только если реально используется ini-файл.
 # При конфигурации через pyproject.toml config_file_name указывает
 # на несуществующий alembic.ini, поэтому проверяем наличие файла.
-if config.config_file_name is not None and Path(
-    config.config_file_name
-).is_file():
+if config.config_file_name is not None and Path(config.config_file_name).is_file():
     fileConfig(config.config_file_name)
 
 # MetaData моделей для autogenerate.

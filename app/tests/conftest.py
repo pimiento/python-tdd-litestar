@@ -38,7 +38,7 @@ from yarl import URL
 if TYPE_CHECKING:
     from litestar import Litestar
 
-from db.todo import Base
+from db import Base
 
 logger = logging.getLogger(__name__)
 

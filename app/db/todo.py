@@ -1,15 +1,13 @@
+from advanced_alchemy.base import UUIDv7AuditBase
 from litestar.plugins.sqlalchemy import repository
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
-
-Base = declarative_base()
+from sqlalchemy import String
+from sqlalchemy.orm import Mapped, mapped_column
 
 
-class Todo(Base):
-    __tablename__ = "todos"
+class Todo(UUIDv7AuditBase):
+    __tablename__ = "todos"  # type: ignore[assignment]
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    text = Column(String, nullable=False)
+    text: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class TodoRepository(repository.SQLAlchemyAsyncRepository[Todo]):

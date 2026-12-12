@@ -1,16 +1,15 @@
 from pathlib import Path
 
-from advanced_alchemy.extensions.litestar import (
-    SQLAlchemyAsyncConfig,
-    SQLAlchemyPlugin,
-)
-from controllers import HealthController, ListsController
-from db.config import get_database_url
-from db.todo import Base
+from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
+                                                  SQLAlchemyPlugin)
 from litestar import Litestar
 from litestar.config.csrf import CSRFConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.template.config import TemplateConfig
+
+from controllers import HealthController, ListsController
+from db import Base
+from db.config import get_database_url
 
 BASE_DIR: Path = Path(__file__).resolve().parents[1]
 APP_DIR: Path = BASE_DIR / "app"

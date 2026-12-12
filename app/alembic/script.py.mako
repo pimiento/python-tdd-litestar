@@ -9,7 +9,26 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+import advanced_alchemy
 ${imports if imports else ""}
+
+from advanced_alchemy.types import (
+    GUID,
+    DateTimeUTC,
+    JsonB,
+    ORA_JSONB,
+    EncryptedString,
+    EncryptedText,
+    StoredObject,
+)
+
+sa.GUID = GUID
+sa.DateTimeUTC = DateTimeUTC
+sa.JsonB = JsonB
+sa.ORA_JSONB = ORA_JSONB
+sa.EncryptedString = EncryptedString
+sa.EncryptedText = EncryptedText
+sa.StoredObject = StoredObject
 
 # revision identifiers, used by Alembic.
 revision: str = ${repr(up_revision)}

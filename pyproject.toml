@@ -51,6 +51,9 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 pythonpath = ["."]
 filterwarnings = [
+    "ignore:Import of deprecated import 'litestar.plugins.sqlalchemy':DeprecationWarning",
+    "ignore:Call to deprecated method 'list':DeprecationWarning",
+    "ignore:Inferred dependency field:DeprecationWarning",
     "ignore::sqlalchemy.exc.SADeprecationWarning",
     "ignore:Sending fullscreen, incognito, headless, user_agent to the browser object has been deprecated.*:DeprecationWarning",
     "ignore:set_timeout\\(\\) in RemoteConnection is deprecated.*:DeprecationWarning",

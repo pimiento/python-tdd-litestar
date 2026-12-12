@@ -66,14 +66,24 @@ async def test_two_saves_create_two_rows(todo_repository: TodoRepository):
 
 
 async def test_can_save_a_POST_request(
-    aclient,
-    home_page_url: str,
-    rand_text,
-    todo_repository: TodoRepository,
+    aclient, home_page_url: str, rand_text, todo_repository: TodoRepository, status_code
 ):
     item_text = rand_text()
-    response = await aclient.post(home_page_url, data={"item_text": item_text})
+    response = await aclient.post(
+        home_page_url, data={"item_text": item_text}, follow_redirects=False
+    )
+    assert response.status_code == status_code.HTTP_302_FOUND
+    assert "Location" in response.headers
+    redirect_url: str = response.headers["Location"]
     assert await todo_repository.count() == 1
     new_item: Todo = await todo_repository.get_one_or_none()
     assert new_item.text == item_text
+    response = await aclient.get(redirect_url)
     assert item_text in response.text
+
+
+async def test_only_saves_items_when_necessary(
+    abadclient, home_page_url: str, todo_repository: TodoRepository
+):
+    abadclient.get(home_page_url)
+    assert await todo_repository.count() == 0

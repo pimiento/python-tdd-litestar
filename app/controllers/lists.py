@@ -18,9 +18,10 @@ class ListsController(Controller):
     dependencies = {"todo_repository": Provide(provide_todo_repository)}
 
     @get(path=["/", ""], name="index")
-    async def home_page(self) -> Template:
+    async def home_page(self, todo_repository: TodoRepository) -> Template:
+        item: Todo = await todo_repository.get_one_or_none()
         return Template(
-            "lists/index.html", context={"new_item_text": "Новый элемент списка"}
+            "lists/index.html", context={"new_item_text": item.text if item else ""}
         )
 
     @post(path=["/", ""], name="post_new_item", dto=TodoWriteDTO)
@@ -29,8 +30,7 @@ class ListsController(Controller):
         request: Request,
         data: URLEncodedBody[Todo],
         todo_repository: TodoRepository,
-    ) -> Template:
-        # return Redirect(request.url_for("index"))
+    ) -> Redirect:
         todo = Todo(text=data.text)
         await todo_repository.add(todo, auto_commit=True)
-        return Template("lists/index.html", context={"new_item_text": data.text})
+        return Redirect(request.url_for("index"))

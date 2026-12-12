@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 
 from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
                                                   SQLAlchemyPlugin)
 from litestar import Litestar
 from litestar.config.csrf import CSRFConfig
+from litestar.logging import LoggingConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.template.config import TemplateConfig
 
@@ -15,6 +17,23 @@ BASE_DIR: Path = Path(__file__).resolve().parents[1]
 APP_DIR: Path = BASE_DIR / "app"
 TEMPLATES_DIR: Path = APP_DIR / "templates"
 
+APP_ENV = os.getenv("APP_ENV", "prod")
+DEBUG_FLAG = APP_ENV != "prod"
+
+logging_config = LoggingConfig(
+    root={"level": "DEBUG" if DEBUG_FLAG else "INFO", "handlers": ["queue_listener"]},
+    formatters={
+        "standard": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"}
+    },
+    log_exceptions="always",
+    loggers={
+        "sqlalchemy.engine": {
+            "level": "INFO",
+            "handlers": ["queue_listener"],
+            "propagate": False,
+        },
+    },
+)
 
 csrf_config = CSRFConfig(secret="rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ")
 template_engine = JinjaTemplateEngine
@@ -38,5 +57,7 @@ app = Litestar(
     route_handlers=[HealthController, ListsController],
     plugins=[db_plugin],
     csrf_config=csrf_config,
+    logging_config=logging_config,
     template_config=template_config,
+    debug=DEBUG_FLAG,
 )

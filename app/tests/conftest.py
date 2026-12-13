@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx
 from dotenv import load_dotenv
 
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
@@ -20,7 +21,6 @@ load_dotenv(BASE_DIR / ".env")
 os.environ["APP_ENV"] = "test"
 
 import pytest
-from app.main import app, create_app
 from bs4 import BeautifulSoup
 from litestar import status_codes as sc
 from litestar.testing import AsyncTestClient
@@ -28,11 +28,13 @@ from mimesis import Generic
 from mimesis.locales import Locale
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
+from sqlalchemy import event
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession,
-                                    create_async_engine)
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool, StaticPool
 from yarl import URL
+
+from app.main import app, create_app
 
 if TYPE_CHECKING:
     from litestar import Litestar
@@ -104,6 +106,23 @@ async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngi
 
     engine = create_async_engine(url, **engine_kwargs)
 
+    if is_sqlite:
+        # Драйвер pysqlite (и его async-обёртка aiosqlite) в «legacy»-режиме
+        # не отправляет BEGIN в SQLite, а откладывает открытие транзакции до
+        # первого DML. Из-за этого первый SAVEPOINT, который создаёт сессия
+        # (``join_transaction_mode="create_savepoint"``), оказывается самым
+        # внешним, и ``RELEASE SAVEPOINT`` из ``auto_commit=True`` реально
+        # коммитит данные в файл — они утекают между тестами.
+        # Отключаем автотранзакции драйвера и явно шлём BEGIN сами, чтобы
+        # внешняя транзакция теста была настоящей, а SAVEPOINT-ы — вложенными.
+        @event.listens_for(engine.sync_engine, "connect")
+        def _disable_pysqlite_autobegin(dbapi_connection, _record) -> None:
+            dbapi_connection.isolation_level = None
+
+        @event.listens_for(engine.sync_engine, "begin")
+        def _emit_explicit_begin(conn) -> None:
+            conn.exec_driver_sql("BEGIN")
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         for table in reversed(Base.metadata.sorted_tables):
@@ -149,26 +168,20 @@ async def _client(
     async_session: AsyncSession,
     *,
     url_to_get_csrf: str | None = None,
-) -> AsyncGenerator[AsyncTestClient["Litestar"]]:
-    """Создает тестовый клиент с изолированной сессией БД."""
-
-    # 1. Создаем изолированное приложение для теста
-    # Передаем провайдер, который возвращает нашу тестовую сессию.
-    # В create_app это отключит SQLAlchemyPlugin.
+) -> AsyncGenerator[httpx.AsyncClient]:
     test_app = create_app(db_session_provider=lambda: async_session)
 
-    # 2. Создаем клиент для этого приложения
-    async with AsyncTestClient(app=test_app) as client:
-        # 3. Настраиваем CSRF (если нужно)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=test_app, raise_app_exceptions=False),
+        base_url="http://testserver",
+        follow_redirects=True,
+    ) as client:
         if url_to_get_csrf and test_app.csrf_config:
             resp = await client.get(url_to_get_csrf)
             csrf_token = resp.cookies.get(test_app.csrf_config.cookie_name)
             if csrf_token:
-                # Добавляем токен в заголовки и куки для следующих запросов
                 client.headers[test_app.csrf_config.header_name] = csrf_token
                 client.cookies[test_app.csrf_config.cookie_name] = csrf_token
-
-        # 4. Отдаем клиент в тест
         yield client
 
 

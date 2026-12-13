@@ -1,6 +1,7 @@
 import re
 from collections.abc import AsyncIterator, Callable
 
+import httpx
 from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
 from selenium.common.exceptions import NoSuchElementException
@@ -24,6 +25,26 @@ def cleaner(expected_text: str) -> str:
 def get_page(browser: DriverAPI, url_for: Callable[[str], str], page_name: str):
     """заходим по адресу page_name"""
     browser.visit(url_for(page_name))
+
+
+@then(parsers.parse("доступен favicon"))
+def check_favicon_url(browser: DriverAPI):
+    driver = browser.driver
+
+    # Ищем тег <link rel="icon"> или <link rel="shortcut icon">
+    links = driver.find_elements(By.CSS_SELECTOR, "link[rel*='icon']")
+    if not links:
+        # Если тега нет, браузер запрашивает /favicon.ico по умолчанию
+        favicon_url = driver.current_url.rstrip("/") + "/favicon.ico"
+    else:
+        favicon_url = links[0].get_attribute("href")
+
+    # Проверяем доступность
+    resp = httpx.get(favicon_url, follow_redirects=True, timeout=5)
+    if resp.status_code >= 400:
+        raise AssertionError(
+            f"Favicon недоступен: {favicon_url} вернул {resp.status_code}"
+        )
 
 
 @given(

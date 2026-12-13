@@ -8,6 +8,7 @@ from litestar.config.csrf import CSRFConfig
 from litestar.di import Provide
 from litestar.logging import LoggingConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
+from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 
 from controllers import HealthController, ListsController
@@ -17,6 +18,7 @@ from db.config import get_database_url
 BASE_DIR: Path = Path(__file__).resolve().parents[1]
 APP_DIR: Path = BASE_DIR / "app"
 TEMPLATES_DIR: Path = APP_DIR / "templates"
+STATIC_DIR: Path = APP_DIR / "static"
 
 DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
 CSRF_SECRET = "rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ"
@@ -50,7 +52,11 @@ def create_app(db_session_provider=None) -> Litestar:
         engine=template_engine,
     )
     app_kwargs = dict(
-        route_handlers=[HealthController, ListsController],
+        route_handlers=[
+            HealthController,
+            ListsController,
+            create_static_files_router(path="/static", directories=[STATIC_DIR]),
+        ],
         csrf_config=csrf_config,
         logging_config=logging_config,
         template_config=template_config,

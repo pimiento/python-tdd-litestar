@@ -181,6 +181,39 @@ unit-watch port=port args=pytest_args:
 alias uw := unit-watch
 alias wu := unit-watch
 
+# Стресс-прогон тестов N раз с junit-отчётами по каждому прогону
+[arg("runs", help="число прогонов", pattern='\d+'),
+arg('port', help="number of IP-port", pattern='\d+'),
+arg("args", help="аргументы для вызова pytest", long)]
+stress runs="10" port=port args=pytest_args: (test-run port) && (stop port)
+  #!/usr/bin/env bash
+  set -euo pipefail
+
+  mkdir -p /tmp/pytest-stress
+  fails=0
+
+  for i in $(seq 1 {{runs}}); do
+    just reset-test
+
+    # PYTHONUNBUFFERED — чтобы pytest писал в лог по мере выполнения,
+    # а не одним куском в конце. -v вместо -q — чтобы в логе были имена тестов.
+    if ! (PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
+         uv run pytest -v {{args}} \
+         --junitxml=/tmp/pytest-stress/junit-run$i.xml -o junit_family=xunit2 \
+         ) > /tmp/pytest-stress/stdout-run$i.log 2>&1; then
+      fails=$((fails+1))
+      echo "=== прогон $i УПАЛ ==="
+      grep -m1 'randomly-seed' /tmp/pytest-stress/stdout-run$i.log || true
+      # покажем хвост лога, чтобы сразу видеть причину
+      tail -n 40 /tmp/pytest-stress/stdout-run$i.log
+    else
+      echo "=== прогон $i зелёный ==="
+    fi
+  done
+
+  echo "Итог: $(({{runs}} - fails))/{{runs}} прогонов зелёные"
+
+
 # Показать это сообщение
 [default]
 help:

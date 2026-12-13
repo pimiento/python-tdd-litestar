@@ -198,7 +198,7 @@ stress runs="10" port=port args=pytest_args: (test-run port) && (stop port)
     # PYTHONUNBUFFERED — чтобы pytest писал в лог по мере выполнения,
     # а не одним куском в конце. -v вместо -q — чтобы в логе были имена тестов.
     if ! (PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-         uv run pytest -v {{args}} \
+         uv run pytest -v {{args}} --notifier-off \
          --junitxml=/tmp/pytest-stress/junit-run$i.xml -o junit_family=xunit2 \
          ) > /tmp/pytest-stress/stdout-run$i.log 2>&1; then
       fails=$((fails+1))

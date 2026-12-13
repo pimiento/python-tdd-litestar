@@ -34,7 +34,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # Подхватываем .env, чтобы не зависеть от того, кто и как запускает alembic.
 load_dotenv(PROJECT_ROOT / ".env")
 
-from app.db import *
+from app.db.base import Base
 
 # Это объект Config из alembic.ini / pyproject.toml.
 config = context.config

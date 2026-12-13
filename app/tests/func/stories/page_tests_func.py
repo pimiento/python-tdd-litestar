@@ -191,16 +191,56 @@ def _parse_existence(rule: str):
 # ============================================================
 
 
-def _find_in(waiter: WebDriverWait, parent, by, value):
-    """Ждёт появления элемента (by, value) внутри parent (или на странице)."""
-    if parent is None:
-        return waiter.until(EC.presence_of_element_located((by, value)))
+def _find_all_in(waiter: WebDriverWait, parents, by, value):
+    """
+    Ждёт появления хотя бы одного элемента (by, value) внутри parents
+    (или на странице, если parents is None) и возвращает СПИСОК всех найденных.
 
-    def _child_present(d):
-        children = parent.find_elements(by, value)
-        return children[0] if children else False
+    parents может быть:
+      - None              → ищем по всей странице;
+      - список элементов  → ищем внутри каждого, результаты объединяем
+                            (с сохранением порядка и без дублей по id элемента).
+    """
+    if parents is not None and not isinstance(parents, (list, tuple)):
+        parents = [parents]
 
-    return waiter.until(_child_present)
+    def _all_present(d):
+        found = []
+        seen = set()
+
+        def _collect(scope):
+            try:
+                items = scope.find_elements(by, value)
+            except Exception:
+                items = []
+            for el in items:
+                try:
+                    key = el.id
+                except Exception:
+                    key = id(el)
+                if key in seen:
+                    continue
+                seen.add(key)
+                found.append(el)
+
+        if parents is None:
+            _collect(d)
+        else:
+            for parent in parents:
+                _collect(parent)
+
+        return found if found else False
+
+    return waiter.until(_all_present)
+
+
+def _as_list(elements):
+    """Нормализует вход в список элементов (None остаётся None)."""
+    if elements is None:
+        return None
+    if isinstance(elements, (list, tuple)):
+        return list(elements)
+    return [elements]
 
 
 # ============================================================
@@ -209,79 +249,95 @@ def _find_in(waiter: WebDriverWait, parent, by, value):
 
 
 def _check_visible_text(
-    waiter: WebDriverWait, element, browser: DriverAPI, expected: str
+    waiter: WebDriverWait, elements, browser: DriverAPI, expected: str
 ):
     """
-    'вижу текст' — текст должен быть ВИДИМ.
-    Если задан контейнер — ищем внутри него видимый элемент с текстом.
-    Если контейнера нет — ищем по всей странице видимый элемент с текстом.
+    'вижу текст' — текст должен быть ВИДИМ хотя бы в одном элементе из набора.
+    Если набор пуст (None) — ищем любой видимый элемент на странице.
     """
-    if element is not None:
-        # <title> не отображается визуально — проверяем textContent напрямую
-        if element.tag_name.lower() == "title":
-            waiter.until(
-                lambda d: expected in (element.get_attribute("textContent") or "")
-            )
-            return
+    elements = _as_list(elements)
 
-        # ждём, пока элемент станет видимым и в нём появится текст
-        waiter.until(lambda d: element.is_displayed() and expected in element.text)
-        actual = element.text
-        if expected not in actual:
-            raise AssertionError(
-                f"Текст {expected!r} не виден в элементе. Видимый текст: {actual!r}"
-            )
+    if elements is None:
+
+        def _visible_somewhere(d):
+            for el in d.find_elements(By.XPATH, "//*"):
+                try:
+                    if el.is_displayed() and expected in el.text:
+                        return el
+                except Exception:
+                    continue
+            return False
+
+        waiter.until(_visible_somewhere)
         return
 
-    # без контейнера — ищем любой ВИДИМЫЙ элемент, содержащий текст
-    def _visible_somewhere(d):
-        for el in d.find_elements(By.XPATH, "//*"):
+    def _any_visible(d):
+        for el in elements:
             try:
-                if el.is_displayed() and expected in el.text:
-                    return el
+                tag = el.tag_name.lower()
+                if tag == "title":
+                    # <title> не is_displayed — проверяем textContent
+                    if expected in (el.get_attribute("textContent") or ""):
+                        return el
+                else:
+                    if el.is_displayed() and expected in (el.text or ""):
+                        return el
             except Exception:
                 continue
         return False
 
-    waiter.until(_visible_somewhere)
+    waiter.until(_any_visible)
 
 
-def _check_source_text(browser: DriverAPI, element, expected: str):
+def _check_source_text(browser: DriverAPI, elements, expected: str):
     """
-    'есть текст' — текст должен присутствовать в исходнике HTML.
-    Если задан контейнер — проверяем outerHTML контейнера.
-    Иначе — весь page_source.
+    'есть текст' — текст должен присутствовать в исходнике HTML
+    хотя бы одного элемента из набора.
+    Если набор пуст (None) — проверяем весь page_source.
     """
-    if element is not None:
-        html = element.get_attribute("outerHTML") or ""
-    else:
+    elements = _as_list(elements)
+
+    if elements is None:
         html = browser.driver.page_source or ""
+        if expected not in html:
+            raise AssertionError(
+                f"Текст {expected!r} не найден в page_source. "
+                f"Фрагмент: {html[:500]!r}"
+            )
+        return
 
-    if expected not in html:
-        raise AssertionError(
-            f"Текст {expected!r} не найден в исходнике. " f"Фрагмент: {html[:500]!r}"
-        )
+    for el in elements:
+        html = el.get_attribute("outerHTML") or ""
+        if expected in html:
+            return
+
+    sample = ""
+    if elements:
+        sample = (elements[0].get_attribute("outerHTML") or "")[:300]
+    raise AssertionError(
+        f"Текст {expected!r} не найден ни в одном из {len(elements)} элементов. "
+        f"Пример первого: {sample!r}"
+    )
 
 
-def _check_attribute(waiter: WebDriverWait, element, attr_name: str, expected: str):
+def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: str):
     """
-    Ждёт, пока значение атрибута у элемента будет содержать expected.
-    Регистр значения важен — сравнение регистрозависимое.
+    Ждёт, пока значение атрибута ХОТЯ БЫ У ОДНОГО элемента из набора
+    будет содержать expected. Регистр значения важен.
     Проверка видимости (is_displayed) для атрибутов НЕ выполняется.
     """
+    elements = _as_list(elements)
+    if elements is None:
+        raise AssertionError("Атрибут нельзя проверять без элемента-контейнера")
 
-    def _attr_ok(d):
-        val = element.get_attribute(attr_name)
-        return val is not None and expected in val
+    def _any_attr_ok(d):
+        for el in elements:
+            val = el.get_attribute(attr_name)
+            if val is not None and expected in val:
+                return el
+        return False
 
-    waiter.until(_attr_ok)
-
-    actual = element.get_attribute(attr_name)
-    if actual is None or expected not in actual:
-        raise AssertionError(
-            f"В атрибуте {attr_name!r} не найдено {expected!r}. "
-            f"Значение: {actual!r}"
-        )
+    waiter.until(_any_attr_ok)
 
 
 # ============================================================
@@ -312,7 +368,7 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
             есть текст "1: Buy peacock feathers" без кавычек
     """
 
-    element = None  # накопленный контейнер
+    elements = None  # накопленный список контейнеров (None = вся страница)
     attr_name = None  # целевой атрибут (если задан)
 
     for raw_rule in rules.split(";"):
@@ -320,20 +376,18 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
         if not rule:
             continue
 
-        # 1) локатор?
+        # 1) локатор — ищем ВСЕ совпадения
         locator = _parse_locator(rule)
         if locator is not None:
             by, value = locator
-            element = _find_in(waiter, element, by, value)
+            elements = _find_all_in(waiter, elements, by, value)
             continue
 
-        # 1.5) проверка наличия элемента? (+++ НОВОЕ)
+        # 1.5) проверка наличия элемента — тоже ищем все
         existence = _parse_existence(rule)
         if existence is not None:
             by, value = existence
-            _find_in(waiter, element, by, value)
-            # контекст НЕ сбрасываем: после этого может идти
-            # '; есть текст ...' или '; атрибут ...'
+            elements = _find_all_in(waiter, elements, by, value)
             continue
 
         # 2) атрибут?
@@ -343,7 +397,6 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
             continue
 
         # 3) команда проверки
-        #    распознаём: есть / есть текст / я вижу / я вижу текст / вижу / вижу текст
         m = re.match(
             r"^(?:я\s+)?(есть|вижу)(?:\s+текст)?\b(.*)$",
             rule,
@@ -354,18 +407,18 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
             expected = _extract_text(m.group(2).strip())
 
             if attr_name is not None:
-                if element is None:
+                if elements is None:
                     raise AssertionError(
                         f"Правило 'атрибут {attr_name}' указано без элемента-контейнера"
                     )
-                _check_attribute(waiter, element, attr_name, expected)
+                _check_attribute(waiter, elements, attr_name, expected)
             elif command == "вижу":
-                _check_visible_text(waiter, element, browser, expected)
+                _check_visible_text(waiter, elements, browser, expected)
             else:  # 'есть'
-                _check_source_text(browser, element, expected)
+                _check_source_text(browser, elements, expected)
 
             # сбрасываем контекст после терминальной команды
-            element = None
+            elements = None
             attr_name = None
             continue
 

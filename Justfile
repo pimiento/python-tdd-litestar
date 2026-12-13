@@ -23,6 +23,18 @@ alias runserver := run
 alias r := run
 alias start := run
 
+[arg("port", help="номер IP-порта", pattern='\d+')]
+test-run port=port: (reset-test)
+  @APP_ENV="test" uv run alembic downgrade base
+  @APP_ENV="test" uv run alembic upgrade head
+  @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV=test DEBUG_FLAG=true)"
+  @APP_ENV="test" DEBUG_FLAG=true uv run granian --host 127.0.0.1 --port {{port}} \
+    --interface asgi --no-ws --log-level=debug --access-log \
+    --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' \
+    main:app > /dev/null &
+  @just sleep {{port}}
+
+
 [arg("port", help="номер IP-порта", pattern='\d+'),
 arg("app_env", help="значение APP_ENV", pattern='\w+')]
 debug port=port app_env="prod":
@@ -89,16 +101,15 @@ sleep port=port:
 # Запуск тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
-test port=port args=pytest_args: (run port "test") && (stop port)
+test port=port args=pytest_args: (test-run port) && (stop port)
   -uv run pytest --port={{port}} {{args}}
-  @just stop {{port}}
 
 alias tests := test
 alias t := test
 
 # Запуск только функциональных тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
-test-func port=port: (run port "test")
+test-func port=port:
   @just test {{port}} --args="-m func"
 
 alias func := test-func
@@ -106,8 +117,8 @@ alias f := test-func
 
 # Запуск только unit-тестов
 [arg("port", help="номер IP-порта", pattern='\d+')]
-test-unit port=port: (run port "test")
-  @just test {{port}} --args="-m unit -n=auto"
+test-unit port=port:
+	-uv run pytest --port={{port}} -m unit -n=auto
 
 alias unit := test-unit
 alias u := test-unit
@@ -132,15 +143,25 @@ migrate:
 
 alias m := migrate
 
+downgrade-test:
+	APP_ENV=test uv run alembic downgrade base
+
 # Применить миграции к тестовой БД (TEST_DB_URL)
 migrate-test:
+  @echo "Накатываем миграции в тестовой базе"
   APP_ENV=test uv run alembic upgrade head
+
+reset-test:
+  @echo "Сбрасываем записи в тестовой базе"
+  @just downgrade-test
+  @just migrate-test
 
 alias mt := migrate-test
 
 # Показать текущую ревизию Alembic. Если передан аргумент — запустить с APP_ENV=test
-alembic-current env="":
-  @{{ if env != "" { "APP_ENV=test uv run alembic current" } else { "uv run alembic current" } }}
+[arg("app_env", help="значение APP_ENV", pattern='\w*')]
+alembic-current app_env="":
+  @{{ if app_env != "" { "APP_ENV=test uv run alembic history --indicate-current" } else { "uv run alembic history --indicate-current" } }}
 
 
 # Запустить watchexec с автоматическим запуском тестов

@@ -102,16 +102,20 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    # 1. Добавляем временный целочисленный столбец
-    with op.batch_alter_table("todos", schema=None) as batch_op:
-        batch_op.add_column(sa.Column("old_id", sa.Integer(), nullable=True))
-
-    # 2. Заполняем old_id значениями
     bind = op.get_bind()
     dialect = bind.dialect.name
+    inspector = sa.inspect(bind)
+    pk_info = inspector.get_pk_constraint("todos")
+    pk_name = pk_info.get("name")
 
+    # 1. Добавляем old_id ОТДЕЛЬНЫМ batch-блоком, чтобы колонка реально появилась в БД
+    existing_cols = {c["name"] for c in inspector.get_columns("todos")}
+    if "old_id" not in existing_cols:
+        with op.batch_alter_table("todos", schema=None) as batch_op:
+            batch_op.add_column(sa.Column("old_id", sa.Integer(), nullable=True))
+
+    # 2. Заполняем old_id (теперь колонка точно есть)
     if dialect == "postgresql":
-        # Для PostgreSQL используем оконную функцию row_number() для генерации последовательных id
         bind.execute(
             sa.text(
                 "UPDATE todos SET old_id = sub.rn "
@@ -119,35 +123,30 @@ def downgrade() -> None:
                 "WHERE todos.id = sub.id"
             )
         )
-
-        # Сбрасываем последовательность (sequence) для новой колонки, чтобы автоинкремент работал корректно
         bind.execute(
             sa.text(
                 "SELECT setval(pg_get_serial_sequence('todos', 'id'), coalesce(max(old_id), 0) + 1, false) FROM todos"
             )
         )
     else:
-        # Для SQLite генерируем последовательные id через Python
-        result = bind.execute(sa.text("SELECT id FROM todos ORDER BY created_at"))
-        rows = result.fetchall()
+        rows = bind.execute(
+            sa.text("SELECT id FROM todos ORDER BY created_at")
+        ).fetchall()
         for idx, row in enumerate(rows, start=1):
             bind.execute(
                 sa.text("UPDATE todos SET old_id = :num WHERE id = :uuid"),
                 {"num": idx, "uuid": row[0]},
             )
 
-    # 3. Заменяем UUID первичный ключ обратно на Integer
+    # 3. Меняем PK и удаляем аудит-колонки
     with op.batch_alter_table("todos", schema=None) as batch_op:
-        # Удаляем старый UUID первичный ключ
-        batch_op.drop_constraint("todos_pkey", type_="primary")
-        # Удаляем UUID колонку
+        if pk_name:
+            batch_op.drop_constraint(
+                pk_name, type_="primary"
+            )  # было "rodos_pkey" — опечатка!
         batch_op.drop_column("id")
-        # Переименовываем old_id в id и делаем его NOT NULL
         batch_op.alter_column("old_id", new_column_name="id", nullable=False)
-        # Создаем новый первичный ключ
         batch_op.create_primary_key("todos_pkey", ["id"])
-
-        # 4. Удаляем добавленные в upgrade столбцы аудита
         batch_op.drop_column("updated_at")
         batch_op.drop_column("created_at")
         batch_op.drop_column("sa_orm_sentinel")

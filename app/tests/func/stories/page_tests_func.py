@@ -5,6 +5,8 @@ import httpx
 from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
 from selenium.common.exceptions import NoSuchElementException
+from selenium.common.exceptions import StaleElementReferenceException
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
@@ -91,7 +93,29 @@ def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
     element.send_keys(text)
     element.submit()
-    waiter.until(EC.staleness_of(element))
+    _wait_until_detached(waiter, element)
+
+
+def _wait_until_detached(waiter: WebDriverWait, element) -> None:
+    """Ждёт, пока элемент отсоединится от DOM, переживая гонку при навигации.
+
+    Штатный ``EC.staleness_of`` ловит только StaleElementReferenceException, а
+    Chrome во время перехода на новую страницу иногда отвечает на
+    ``is_enabled()`` ошибкой инспектора "Node with given id does not belong to
+    the document" (WebDriverException, code -32000). Такое состояние тоже
+    считаем «элемент отвалился».
+    """
+
+    def _detached(_driver) -> bool:
+        try:
+            element.is_enabled()
+        except StaleElementReferenceException:
+            return True
+        except WebDriverException as exc:
+            return "does not belong to the document" in str(exc)
+        return False
+
+    waiter.until(_detached)
 
 
 # ============================================================

@@ -68,10 +68,7 @@ def get_page(
 def enter_text_into_id(
     browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
 ):
-    clean_text = input_text
-    element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
-    element.send_keys(clean_text)
-    element.submit()
+    _enter_text(waiter, elem_id, input_text)
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text} без кавычек"))
@@ -79,10 +76,22 @@ def enter_text_into_id(
 def enter_quotted_text_into_id(
     browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
 ):
-    clean_text = cleaner(input_text)
+    _enter_text(waiter, elem_id, cleaner(input_text))
+
+
+def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
+    """Вводит текст в поле и отправляет форму, дожидаясь смены страницы.
+
+    ``element.submit()`` запускает навигацию асинхронно. Если сразу после него
+    искать элемент заново (как делает следующий шаг), WebDriver может вернуть
+    элемент ещё не заменённой страницы — он тут же станет «устаревшим», и
+    следующий ``send_keys`` упадёт с StaleElementReferenceException. Поэтому
+    явно ждём, пока элемент прежней страницы отсоединится от DOM.
+    """
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
-    element.send_keys(clean_text)
+    element.send_keys(text)
     element.submit()
+    waiter.until(EC.staleness_of(element))
 
 
 # ============================================================

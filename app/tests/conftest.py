@@ -91,9 +91,17 @@ async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngi
     url = make_url(test_db_url)
     is_sqlite: bool = url.get_backend_name() == "sqlite"
 
-    if is_sqlite and worker_id != "master":
+    if is_sqlite:
+        # Движок тестов ВСЕГДА открывает отдельный файл БД, отличный от
+        # TEST_DB_URL. Тот же файл держит открытым живой сервер (granian),
+        # запущенный для функциональных тестов: если pytest удалит его в
+        # teardown, соединение сервера останется на удалённом inode и
+        # следующий запуск упадёт с «attempt to write a readonly database».
+        # Под xdist каждый worker получает собственный файл, иначе
+        # параллельные транзакции в одном файле упираются в «database is locked».
         root, ext = os.path.splitext(url.database or "")
-        url = url.set(database=f"{root}-{worker_id}{ext or '.sqlite'}")
+        suffix = worker_id if worker_id != "master" else "pytest"
+        url = url.set(database=f"{root}-{suffix}{ext or '.sqlite'}")
 
     engine_kwargs: dict = {"echo": False, "poolclass": NullPool}
 

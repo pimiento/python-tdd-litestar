@@ -4,10 +4,12 @@ from pathlib import Path
 from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
                                                   SQLAlchemyPlugin)
 from litestar import Litestar
+from litestar import MediaType, get
 from litestar.config.csrf import CSRFConfig
 from litestar.di import Provide
 from litestar.logging import LoggingConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
+from litestar.response import Redirect
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 
@@ -22,6 +24,13 @@ STATIC_DIR: Path = APP_DIR / "static"
 
 DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
 CSRF_SECRET = "rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ"
+
+
+@get("/favicon.ico", name="favicon", media_type=MediaType.HTML, exclude_from_csrf=True)
+async def favicon() -> Redirect:
+    """Браузеры по умолчанию запрашивают /favicon.ico в корне — перенаправляем
+    на реальный файл, отдаваемый из /static."""
+    return Redirect(path="/static/favicon.ico")
 
 
 def create_app(db_session_provider=None) -> Litestar:
@@ -55,6 +64,7 @@ def create_app(db_session_provider=None) -> Litestar:
         route_handlers=[
             HealthController,
             ListsController,
+            favicon,
             create_static_files_router(path="/static", directories=[STATIC_DIR]),
         ],
         csrf_config=csrf_config,

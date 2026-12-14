@@ -171,6 +171,35 @@ async def async_session(db_engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
             await trans.rollback()
 
 
+@pytest.fixture(scope="function", autouse=True)
+async def clean_live_db(request) -> AsyncIterator[None]:
+    """Чистит таблицы в БД живого сервера перед каждым функциональным тестом.
+
+    Функциональные тесты ходят по HTTP в отдельный процесс (granian),
+    запущенный с ``APP_ENV=test``: он коммитит напрямую в ``TEST_DB_URL``.
+    Транзакционная изоляция ``async_session`` на этот процесс не
+    распространяется, поэтому без явной очистки записи протекают между
+    примерами (например, нумерация строк в таблице to-do начинается не с 1).
+    Unit-тесты используют собственные сессии и в очистке не нуждаются.
+
+    Подключаемся именно к ``TEST_DB_URL`` (а не к производному SQLite-файлу
+    из ``db_engine``): живой сервер пишет в исходный файл/базу.
+    """
+    if "func" not in request.keywords:
+        yield
+        return
+
+    url = make_url(os.getenv("TEST_DB_URL"))
+    engine = create_async_engine(url, poolclass=NullPool)
+    try:
+        async with engine.begin() as conn:
+            for table in reversed(Base.metadata.sorted_tables):
+                await conn.execute(table.delete())
+    finally:
+        await engine.dispose()
+    yield
+
+
 @asynccontextmanager
 async def _client(
     async_session: AsyncSession,

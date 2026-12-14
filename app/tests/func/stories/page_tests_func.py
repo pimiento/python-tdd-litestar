@@ -4,9 +4,9 @@ from collections.abc import AsyncIterator, Callable
 import httpx
 from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
-from selenium.common.exceptions import NoSuchElementException
-from selenium.common.exceptions import StaleElementReferenceException
-from selenium.common.exceptions import WebDriverException
+from selenium.common.exceptions import (NoSuchElementException,
+                                        StaleElementReferenceException,
+                                        WebDriverException)
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
@@ -367,10 +367,14 @@ def _check_source_text(browser: DriverAPI, elements, expected: str):
 
     sample = ""
     if elements:
-        sample = (elements[0].get_attribute("outerHTML") or "")[:300]
+        sample_lst = []
+        for i in range(len(elements)):
+            N: int = 500
+            sample_lst.append((elements[i].get_attribute("outerHTML") or "")[:N])
+        sample = "\n".join(sample_lst)
     raise AssertionError(
         f"Текст {expected!r} не найден ни в одном из {len(elements)} элементов. "
-        f"Пример первого: {sample!r}"
+        f"Элементы: {sample!r}"
     )
 
 

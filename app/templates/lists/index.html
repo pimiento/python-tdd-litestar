@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
 {% block body %}
-  <h1>To-Do</h1>
-  <form method="POST" id="id_new_item_form">
+  <h1>Start a new To-Do list</h1>
+  <form method="POST" id="id_new_item_form" action={{ url_for("index") }}>
     {{ csrf_input | safe }}
     <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
   </form>

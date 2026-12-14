@@ -23,8 +23,14 @@ class ListsController(Controller):
     async def home_page(
         self, todo_repository: NamedDependency[TodoRepository]
     ) -> Template:
+        return Template("lists/index.html")
+
+    @get(path=["/lists/the-only-list-in-the-world/"], name="lists")
+    async def lists_page(
+        self, todo_repository: NamedDependency[TodoRepository]
+    ) -> Template:
         items: list[Todo] = await todo_repository.get_many()
-        return Template("lists/index.html", context={"items": items})
+        return Template("lists/lists.html", context={"items": items})
 
     @post(path=["/", ""], name="post_new_item", dto=TodoWriteDTO)
     async def new_item(
@@ -35,4 +41,4 @@ class ListsController(Controller):
     ) -> Redirect:
         todo = Todo(text=data.text)
         await todo_repository.add(todo, auto_commit=True)
-        return Redirect(request.url_for("index"))
+        return Redirect(request.url_for("lists"))

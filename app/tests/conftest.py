@@ -21,6 +21,7 @@ load_dotenv(BASE_DIR / ".env")
 os.environ["APP_ENV"] = "test"
 
 import pytest
+from app.main import app, create_app
 from bs4 import BeautifulSoup
 from litestar import status_codes as sc
 from litestar.testing import AsyncTestClient
@@ -30,11 +31,10 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession,
+                                    create_async_engine)
 from sqlalchemy.pool import NullPool, StaticPool
 from yarl import URL
-
-from app.main import app, create_app
 
 if TYPE_CHECKING:
     from litestar import Litestar
@@ -69,6 +69,11 @@ def test_db_url() -> str:
 @pytest.fixture(scope="session")
 async def home_page_url(url_for) -> str:
     return url_for("index")
+
+
+@pytest.fixture(scope="session")
+async def lists_page_url(url_for) -> str:
+    return url_for("lists")
 
 
 @pytest.fixture(scope="function")

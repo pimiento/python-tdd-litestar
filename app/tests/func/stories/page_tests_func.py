@@ -476,10 +476,16 @@ def _parse_negative_text(rule: str):
 # ============================================================
 
 
-def _find_all_in(waiter: WebDriverWait, parents, by, value):
+def _find_all_in(waiter: WebDriverWait, parents, by, value, *, require: bool = True):
     """
-    Ждёт появления хотя бы одного элемента (by, value) внутри parents
-    (или на странице, если parents is None) и возвращает СПИСОК всех найденных.
+    Ищет элементы (by, value) внутри parents (или на странице, если parents
+    is None) и возвращает СПИСОК всех найденных.
+
+    require=True (по умолчанию) — ждёт появления хотя бы одного элемента.
+    require=False — не ждёт: сразу возвращает то, что есть сейчас; пустой
+    список допустим. Нужно для отрицательных проверок ('нет текста ...'),
+    где отсутствие совпадений (например, пустая таблица без строк <tr>) —
+    это нормальный результат, а не ошибка.
 
     parents может быть:
       - None              → ищем по всей странице;
@@ -495,7 +501,7 @@ def _find_all_in(waiter: WebDriverWait, parents, by, value):
     if isinstance(parents, (list, tuple)) and len(parents) == 0:
         return []
 
-    def _all_present(d):
+    def _collect_all(d):
         found = []
         seen = set()
 
@@ -520,9 +526,17 @@ def _find_all_in(waiter: WebDriverWait, parents, by, value):
             for parent in parents:
                 _collect(parent)
 
-        return found if found else False
+        return found
 
-    return waiter.until(_all_present)
+    if require:
+        # Ждём появления хотя бы одного элемента (пустой список → опрос далее).
+        return waiter.until(lambda d: _collect_all(d) or False)
+
+    # Отрицательная проверка: появления не ждём. Обёртка в кортеж делает
+    # условие всегда истинным, поэтому until вернёт результат уже на первом
+    # опросе — даже когда совпадений нет.
+    (found,) = waiter.until(lambda d: (_collect_all(d),))
+    return found
 
 
 def _as_list(elements):
@@ -711,6 +725,16 @@ def page_checker(users: Users, rules: str):
     elements = None  # накопленный список контейнеров (None = вся страница)
     attr_name = None  # целевой атрибут (если задан)
 
+    # Если среди правил есть отрицательная проверка текста ('нет текста ...'),
+    # вложенные локаторы ищутся «мягко»: отсутствие совпадений (например, пустая
+    # таблица без строк <tr>) — нормальный результат, а не ошибка. Иначе
+    # _find_all_in ждал бы появления <tr> и падал по таймауту.
+    has_negative_text = any(
+        _parse_negative_text(r.strip()) is not None
+        for r in rules.split(";")
+        if r.strip()
+    )
+
     for raw_rule in rules.split(";"):
         rule = raw_rule.strip()
         if not rule:
@@ -736,7 +760,11 @@ def page_checker(users: Users, rules: str):
         locator = _parse_locator(rule)
         if locator is not None:
             by, value = locator
-            elements = _find_all_in(waiter, elements, by, value)
+            # Внешний контейнер (первый локатор) всё равно ждём — он должен
+            # существовать. Вложенные локаторы при отрицательной проверке
+            # берём как есть, не дожидаясь появления.
+            require = not (has_negative_text and elements is not None)
+            elements = _find_all_in(waiter, elements, by, value, require=require)
             continue
 
         # 1.5) проверка наличия элемента — тоже ищем все

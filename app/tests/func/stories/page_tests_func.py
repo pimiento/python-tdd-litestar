@@ -2,11 +2,12 @@ import re
 from collections.abc import AsyncIterator, Callable
 
 import httpx
+import pytest
 from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
 from selenium.common.exceptions import (NoSuchElementException,
                                         StaleElementReferenceException,
-                                        WebDriverException)
+                                        TimeoutException, WebDriverException)
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
@@ -21,12 +22,129 @@ def cleaner(expected_text: str) -> str:
     return expected_text.replace('"', "").replace("'", "")
 
 
+# ============================================================
+#                  ПОЛЬЗОВАТЕЛИ И ИХ СЕССИИ
+# ============================================================
+
+
+class _UserSession:
+    """Браузер и ожидание конкретного пользователя."""
+
+    def __init__(self, browser: DriverAPI, waiter: WebDriverWait) -> None:
+        self.browser = browser
+        self.waiter = waiter
+
+
+class Users:
+    """Реестр пользователей.
+
+    Каждому именованному пользователю соответствует собственный браузер,
+    поэтому сценарии с несколькими пользователями работают в независимых
+    сессиях (с разными cookie и адресами). Пока пользователь не назван,
+    используется общий браузер фикстуры ``browser``.
+    """
+
+    def __init__(
+        self,
+        *,
+        default_browser: DriverAPI,
+        default_waiter: WebDriverWait,
+        make_browser: Callable[[str], DriverAPI],
+        wait_seconds: float,
+    ) -> None:
+        self._make_browser = make_browser
+        self._wait_seconds = wait_seconds
+        self._sessions: dict[str, _UserSession] = {}
+        self._default = _UserSession(default_browser, default_waiter)
+        self.current: _UserSession = self._default
+
+    def login(self, name: str) -> _UserSession:
+        """Возвращает сессию пользователя name, создавая её при первом обращении."""
+        session = self._sessions.get(name)
+        if session is None:
+            browser = self._make_browser(name)
+            session = _UserSession(
+                browser,
+                WebDriverWait(browser.driver, timeout=self._wait_seconds),
+            )
+            self._sessions[name] = session
+        self.current = session
+        return session
+
+    def get(self, name: str) -> _UserSession:
+        """Возвращает сессию пользователя и делает её текущей."""
+        return self.login(name)
+
+    def __getitem__(self, name: str) -> _UserSession:
+        """Возвращает уже созданную сессию пользователя."""
+        try:
+            return self._sessions[name]
+        except KeyError:
+            raise AssertionError(
+                f"Пользователь {name!r} ещё не заходил ни на одну страницу"
+            ) from None
+
+    def reset_current(self) -> None:
+        """Переключает контекст обратно на общий браузер."""
+        self.current = self._default
+
+
+@pytest.fixture(scope="session")
+def _user_browser_parents() -> dict[str, Callable[[], None]]:
+    """Стабильные объекты-«родители» для пула браузеров pytest-splinter.
+
+    pytest-splinter кэширует браузеры в ``browser_pool`` по ``id(parent)``.
+    Отдельный объект на каждого пользователя даёт отдельный браузер,
+    который при этом переиспользуется между тестами сессии.
+    """
+    return {}
+
+
+def _user_parent(name: str) -> Callable[[], None]:
+    """Создаёт уникальный «родитель» с понятным именем для скриншотов."""
+
+    def parent() -> None:
+        """Псевдо-фикстура пользователя (используется только как ключ пула)."""
+
+    parent.__name__ = f"browser_{name}"
+    return parent
+
+
+@pytest.fixture(scope="function")
+def users(
+    request,
+    browser: DriverAPI,
+    waiter: WebDriverWait,
+    browser_instance_getter,
+    _user_browser_parents: dict[str, Callable[[], None]],
+    wait_seconds: float,
+) -> Users:
+    """Реестр пользователей для сценариев с несколькими браузерами."""
+
+    def make_browser(name: str) -> DriverAPI:
+        parent = _user_browser_parents.setdefault(name, _user_parent(name))
+        return browser_instance_getter(request, parent)
+
+    return Users(
+        default_browser=browser,
+        default_waiter=waiter,
+        make_browser=make_browser,
+        wait_seconds=wait_seconds,
+    )
+
+
+# ============================================================
+#                        ШАГИ: GIVEN
+# ============================================================
+
+
 @given(
     parsers.parse("я захожу на страницу {page_name}"),
 )
-def get_page(browser: DriverAPI, url_for: Callable[[str], str], page_name: str):
+def get_page(users: Users, url_for: Callable[[str], str], page_name: str):
     """заходим по адресу page_name"""
-    browser.visit(url_for(page_name))
+    users.reset_current()
+    users.current.browser.visit(url_for(page_name))
 
 
 @then(parsers.parse("доступен favicon"))
@@ -55,14 +173,28 @@ def check_favicon_url(browser: DriverAPI):
     ),
 )
 def get_page(
-    browser: DriverAPI,
+    users: Users,
     url_for: Callable[[str], str],
     page_name: str,
     param_name: str,
     param_value: str,
 ):
     """заходим по адресу page_name + param"""
-    browser.visit(url_for(page_name, **{param_name: param_value}))
+    users.reset_current()
+    users.current.browser.visit(url_for(page_name, **{param_name: param_value}))
+
+
+@given(parsers.parse("пользователь {user} заходит на страницу {page_name}"))
+def user_visits_page(
+    users: Users, url_for: Callable[[str], str], user: str, page_name: str
+):
+    """Пользователь user открывает страницу page_name в собственной сессии."""
+    users.login(user).browser.visit(url_for(page_name))
+
+
+# ============================================================
+#                        ШАГИ: WHEN
+# ============================================================
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
@@ -79,6 +211,19 @@ def enter_quotted_text_into_id(
     browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
 ):
     _enter_text(waiter, elem_id, cleaner(input_text))
+
+
+@when(
+    parsers.parse(
+        "{user} вводит в элемент с id={elem_id} текст {input_text} без кавычек"
+    )
+)
+def user_enters_quotted_text(
+    users: Users, user: str, elem_id: str, input_text: str
+):
+    """Пользователь user вводит текст в поле своей сессии и отправляет форму."""
+    session = users.get(user)
+    _enter_text(session.waiter, elem_id, cleaner(input_text))
 
 
 def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
@@ -116,6 +261,38 @@ def _wait_until_detached(waiter: WebDriverWait, element) -> None:
         return False
 
     waiter.until(_detached)
+
+
+# ============================================================
+#                        ШАГИ: THEN (АДРЕС)
+# ============================================================
+
+
+def _clean_regex(pattern: str) -> str:
+    """Убирает кавычки и префикс ``r`` из регулярного выражения шага."""
+    return cleaner(pattern).removeprefix("r")
+
+
+@then(parsers.parse("адрес страницы соответствует {pattern}"))
+def check_url_matches(users: Users, pattern: str):
+    """Проверяет, что адрес текущей страницы соответствует регулярному выражению."""
+    regex = _clean_regex(pattern)
+    url = users.current.browser.url
+    if re.search(regex, url) is None:
+        raise AssertionError(
+            f"Адрес {url!r} не соответствует регулярному выражению {regex!r}"
+        )
+
+
+@then(parsers.parse("адрес страницы {user_a} не равен адресу страницы {user_b}"))
+def check_urls_differ(users: Users, user_a: str, user_b: str):
+    """Проверяет, что у двух пользователей разные адреса."""
+    url_a = users[user_a].browser.url
+    url_b = users[user_b].browser.url
+    if url_a == url_b:
+        raise AssertionError(
+            f"Ожидались разные адреса, но у {user_a} и {user_b} — {url_a!r}"
+        )
 
 
 # ============================================================
@@ -241,6 +418,60 @@ def _parse_existence(rule: str):
 
 
 # ============================================================
+#                 ОТСУТСТВИЕ ЭЛЕМЕНТА/ТЕКСТА
+# ============================================================
+
+# 'нет тэга table'
+_NEGATIVE_TAG_PATTERN = re.compile(r"""^нет\s+тэга\s+(['"]?)([^'"]+?)\1\s*$""")
+
+# 'нет элемента с id=foo' / '... с классом foo' / '... с css селектором ...'
+_NEGATIVE_EXISTENCE_PATTERNS = [
+    (
+        re.compile(r"""^нет\s+элемента\s+с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.ID, m.group(2)),
+    ),
+    (
+        re.compile(
+            r"""^нет\s+элемента\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CLASS_NAME, m.group(2)),
+    ),
+    (
+        re.compile(
+            r"""^нет\s+элемента\s+с\s+css\s+селектором\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CSS_SELECTOR, m.group(2)),
+    ),
+]
+
+# 'нет текста "..." без кавычек'
+_NEGATIVE_TEXT_PATTERN = re.compile(r"^нет\s+текста\b(.*)$", re.IGNORECASE)
+
+
+def _parse_negative_tag(rule: str):
+    """Если правило — 'нет тэга X', вернуть имя тэга, иначе None."""
+    m = _NEGATIVE_TAG_PATTERN.match(rule)
+    return m.group(2) if m else None
+
+
+def _parse_negative_existence(rule: str):
+    """Если правило — 'нет элемента ...', вернуть (by, value), иначе None."""
+    for pattern, builder in _NEGATIVE_EXISTENCE_PATTERNS:
+        m = pattern.match(rule)
+        if m:
+            return builder(m)
+    return None
+
+
+def _parse_negative_text(rule: str):
+    """Если правило — 'нет текста ...', вернуть искомый текст, иначе None."""
+    m = _NEGATIVE_TEXT_PATTERN.match(rule)
+    if m is None:
+        return None
+    return _extract_text(m.group(1).strip())
+
+
+# ============================================================
 #                   ПОИСК ЭЛЕМЕНТА
 # ============================================================
 
@@ -253,10 +484,16 @@ def _find_all_in(waiter: WebDriverWait, parents, by, value):
     parents может быть:
       - None              → ищем по всей странице;
       - список элементов  → ищем внутри каждого, результаты объединяем
-                            (с сохранением порядка и без дублей по id элемента).
+                            (с сохранением порядка и без дублей по id элемента);
+      - пустой список     → искать негде (после шага 'нет элемента ...'),
+                            сразу возвращаем пустой результат.
     """
     if parents is not None and not isinstance(parents, (list, tuple)):
         parents = [parents]
+
+    # Пустой набор контейнеров — заведомо ничего не найдём, не ждём впустую.
+    if isinstance(parents, (list, tuple)) and len(parents) == 0:
+        return []
 
     def _all_present(d):
         found = []
@@ -378,6 +615,40 @@ def _check_source_text(browser: DriverAPI, elements, expected: str):
     )
 
 
+def _check_no_text(browser: DriverAPI, elements, expected: str):
+    """
+    'нет текста' — текст НЕ должен встречаться ни в одном элементе набора.
+    Пустой набор (в т.ч. ``[]`` после 'нет элемента ...') означает,
+    что текст не должен встречаться на всей странице.
+    """
+    elements = _as_list(elements)
+
+    if not elements:
+        html = browser.driver.page_source or ""
+        if expected in html:
+            raise AssertionError(
+                f"На странице не должно быть текста {expected!r}, но он найден."
+            )
+        return
+
+    for el in elements:
+        html = el.get_attribute("outerHTML") or ""
+        if expected in html:
+            raise AssertionError(
+                f"Текст {expected!r} не должен встречаться, но найден."
+            )
+
+
+def _assert_absent(waiter: WebDriverWait, by, value, describe: str) -> None:
+    """Ждёт, пока элементы (by, value) исчезнут/отсутствуют, иначе падает."""
+    try:
+        waiter.until(lambda d: not d.find_elements(by, value))
+    except TimeoutException:
+        raise AssertionError(
+            f"Ожидалось отсутствие {describe}, но элемент найден."
+        ) from None
+
+
 def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: str):
     """
     Ждёт, пока значение атрибута ХОТЯ БЫ У ОДНОГО элемента из набора
@@ -404,7 +675,7 @@ def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: 
 
 
 @then(parsers.parse("на странице {rules}"))
-def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
+def page_checker(users: Users, rules: str):
     """
     Примеры правил (разделяются ';'):
 
@@ -424,7 +695,18 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
 
         есть элемент с id=id_list_table; в тэге tr;
             есть текст "1: Buy peacock feathers" без кавычек
+
+    Отрицательные правила:
+
+        нет тэга table
+
+        нет элемента с id=id_list_table; в тэге tr;
+            нет текста "1: Buy peacock feathers" без кавычек
     """
+
+    session = users.current
+    browser = session.browser
+    waiter = session.waiter
 
     elements = None  # накопленный список контейнеров (None = вся страница)
     attr_name = None  # целевой атрибут (если задан)
@@ -432,6 +714,22 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
     for raw_rule in rules.split(";"):
         rule = raw_rule.strip()
         if not rule:
+            continue
+
+        # 0) отрицание: 'нет тэга ...'
+        negative_tag = _parse_negative_tag(rule)
+        if negative_tag is not None:
+            _assert_absent(
+                waiter, By.TAG_NAME, negative_tag, f"тэга {negative_tag!r}"
+            )
+            continue
+
+        # 0.5) отрицание: 'нет элемента ...' — внутри нечего искать
+        negative_existence = _parse_negative_existence(rule)
+        if negative_existence is not None:
+            by, value = negative_existence
+            _assert_absent(waiter, by, value, f"элемента {value!r}")
+            elements = []
             continue
 
         # 1) локатор — ищем ВСЕ совпадения
@@ -452,6 +750,14 @@ def page_checker(browser: DriverAPI, waiter: WebDriverWait, rules: str):
         attr = _parse_attribute(rule)
         if attr is not None:
             attr_name = attr
+            continue
+
+        # 2.5) отрицание текста: 'нет текста ...'
+        negative_text = _parse_negative_text(rule)
+        if negative_text is not None:
+            _check_no_text(browser, elements, negative_text)
+            elements = None
+            attr_name = None
             continue
 
         # 3) команда проверки

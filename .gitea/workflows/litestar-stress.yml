@@ -1,0 +1,29 @@
+name: Litestar Stress Tests
+
+on:
+  push:
+    branches:
+      - litestar
+
+jobs:
+  stress:
+    runs-on: balkon
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run stress tests
+        run: just stress 20 88888
+
+      - name: Upload junit results
+        uses: actions/upload-artifact@v3
+        with:
+          name: pytest-junit-results
+          path: .pytest-stress/pytest-run*.junit
+      - name: Upload stress reports
+        if: always()          # выгружать даже при падении job'а
+        uses: actions/upload-artifact@v3
+        with:
+          name: pytest-stress-reports
+          path: .pytest-stress/
+          if-no-files-found: error

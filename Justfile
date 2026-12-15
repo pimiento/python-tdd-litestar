@@ -192,7 +192,7 @@ stress runs="10" port=port wait="10" args=pytest_args: (test-run port wait) && (
   #!/usr/bin/env bash
   set -euo pipefail
 
-  PTD="./.pytest-stress"
+  PTD="pytest-stress"
   rm -rf "${PTD}"
   mkdir -p "${PTD}"
   fails=0

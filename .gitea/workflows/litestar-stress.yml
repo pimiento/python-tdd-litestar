@@ -19,11 +19,11 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: pytest-junit-results
-          path: .pytest-stress/junit-run*.xml
+          path: pytest-stress/junit-run*.xml
       - name: Upload stress reports
         if: always()          # выгружать даже при падении job'а
         uses: actions/upload-artifact@v3
         with:
           name: pytest-stress-reports
-          path: .pytest-stress/
+          path: pytest-stress/stdout-run*.log
           if-no-files-found: error

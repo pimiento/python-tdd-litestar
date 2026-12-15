@@ -33,7 +33,7 @@ test-run port=port wait="1": (reset-test)
     --interface asgi --no-ws --log-level=debug --access-log \
     --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' \
     main:app > /dev/null &
-  @just sleep {{port}}
+  @just sleep {{port}} {{wait}}
 
 
 [arg("port", help="номер IP-порта", pattern='\d+'),

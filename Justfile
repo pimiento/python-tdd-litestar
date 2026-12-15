@@ -18,13 +18,14 @@ run port=port app_env="prod":
   @echo "LiteStar сервер запускается {{PYTHONPATH}}"
   @APP_ENV={{app_env}} uv run granian --host 127.0.0.1 --port {{port}} --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
   @just sleep {{port}}
-	
+
 alias runserver := run
 alias r := run
 alias start := run
 
-[arg("port", help="номер IP-порта", pattern='\d+')]
-test-run port=port: (reset-test)
+[arg("port", help="номер IP-порта", pattern='\d+'),
+arg("wait", help="сколько допустимо ждать запуск сервера", pattern='\d+')]
+test-run port=port wait="1": (reset-test)
   @APP_ENV="test" uv run alembic downgrade base
   @APP_ENV="test" uv run alembic upgrade head
   @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV=test DEBUG_FLAG=true)"
@@ -67,8 +68,9 @@ check:
 alias ch := check
 
 # Красиво подождать 5 секунд
-[arg("port", help="номер IP-порта", pattern='\d+')]
-sleep port=port:
+[arg("port", help="номер IP-порта", pattern='\d+'),
+arg("wait", help="Сколько допустимо ждать секунд до запуска сервера", pattern='\d+')]
+sleep port=port wait="1":
   #!/usr/bin/env -S uv run --script
   # /// script
   # requires-python = ">=3.14"
@@ -84,7 +86,7 @@ sleep port=port:
   import requests
   from rich.progress import track
 
-  MAX = 1
+  MAX = int({{wait}})
   FREQ = 0.05
 
   for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
@@ -184,8 +186,9 @@ alias wu := unit-watch
 # Стресс-прогон тестов N раз с junit-отчётами по каждому прогону
 [arg("runs", help="число прогонов", pattern='\d+'),
  arg('port', help="number of IP-port", pattern='\d+'),
+ arg('wait', help="сколько допустимо ждать запуск сервера", pattern='\d+'),
  arg("args", help="аргументы для вызова pytest", long)]
-stress runs="10" port=port args=pytest_args: (test-run port) && (stop port)
+stress runs="10" port=port wait="10" args=pytest_args: (test-run port wait) && (stop port)
   #!/usr/bin/env bash
   set -euo pipefail
 

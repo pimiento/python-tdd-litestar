@@ -118,9 +118,9 @@ alias func := test-func
 alias f := test-func
 
 # Запуск только unit-тестов
-[arg("port", help="номер IP-порта", pattern='\d+')]
-test-unit port=port:
-	-uv run pytest --port={{port}} -m unit -n=auto
+[arg("args", help="аргументы для вызова pytest", long)]
+test-unit args=pytest_args:
+	-uv run pytest -m unit -n=auto {{args}}
 
 alias unit := test-unit
 alias u := test-unit

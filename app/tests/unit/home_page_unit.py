@@ -25,7 +25,7 @@ async def test_home_page_ends_with_html(home_page_html):
 async def test_home_page_contains_title(home_page_soup):
     title = home_page_soup.find("title")
     assert title
-    assert "To-Do lists" == title.text
+    assert "списки To-Do" == title.text
 
 
 async def test_renders_input(home_page_soup):

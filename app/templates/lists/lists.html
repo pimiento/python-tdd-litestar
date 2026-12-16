@@ -1,14 +1,10 @@
-{% extends "base.html" %}
+{% extends "lists/index.html" %}
 
-{% block body %}
-  <h1>To-Do</h1>
-  <form method="POST" id="id_new_item_form" action={{ url_for("index") }}>
-    {{ csrf_input | safe }}
-    <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
-  </form>
+{% block header %}Твой список To-Do{% endblock header %}
+{% block list %}
   <table id="id_list_table">
     {% for item in items %}
       <tr><td>{{ loop.index }}: {{ item.text }}</td></tr>
     {% endfor %}
   </table>
-{% endblock body %}
+{% endblock list %}

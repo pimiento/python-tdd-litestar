@@ -110,9 +110,11 @@ alias tests := test
 alias t := test
 
 # Запуск только функциональных тестов
-[arg("port", help="номер IP-порта", pattern='\d+')]
-test-func port=port:
-  @just test {{port}} --args="-m func"
+[arg("port", help="номер IP-порта", pattern='\d+'),
+arg("args", help="аргументы для вызова pytest", long)]
+test-func port=port args=pytest_args:
+  @: {{args}}
+  @just test {{port}} --args="-m func -v --gherkin-terminal-reporter -p no:sugar {{args}}"
 
 alias func := test-func
 alias f := test-func

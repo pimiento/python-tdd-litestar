@@ -76,6 +76,11 @@ async def lists_page_url(url_for) -> str:
     return url_for("lists")
 
 
+@pytest.fixture(scope="session")
+async def new_lists_page_url(url_for) -> str:
+    return url_for("post_new_item")
+
+
 @pytest.fixture(scope="function")
 async def home_page_soup(home_page_html) -> BeautifulSoup:
     return BeautifulSoup(home_page_html, "html.parser")

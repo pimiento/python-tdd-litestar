@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from urllib.parse import urlsplit
 
 import pytest
+from db.list import List, ListRepository
 from db.todo import Todo, TodoRepository
 
 
@@ -12,6 +13,11 @@ async def get_todos(todo_repository):
 @pytest.fixture(scope="function")
 async def todo_repository(async_session) -> TodoRepository:
     return TodoRepository(session=async_session)
+
+
+@pytest.fixture(scope="function")
+async def list_repository(async_session) -> ListRepository:
+    return ListRepository(session=async_session)
 
 
 async def test_home_page_starts_with_html(home_page_html):
@@ -53,32 +59,39 @@ async def test_post_csrf_403(abadclient, url_for):
     assert result.status_code == 403
 
 
-async def test_two_saves_create_two_rows(todo_repository: TodoRepository, rand_text):
-    dto1 = Todo(text=rand_text())
-    dto2 = Todo(text=rand_text())
+async def test_two_saves_create_two_rows(
+    list_repository: ListRepository, todo_repository: TodoRepository, rand_text
+):
+    mylist = await list_repository.add(List())
+
+    dto1 = Todo(text=rand_text(), todo_list=mylist)
+    dto2 = Todo(text=rand_text(), todo_list=mylist)
 
     obj1 = await todo_repository.add(dto1)
     obj2 = await todo_repository.add(dto2)
+
+    saved_list = await list_repository.get_one_or_none()
+    assert saved_list.id == mylist.id
 
     assert obj1.id != obj2.id
 
     rows = await todo_repository.list()
     assert len(rows) == 2, await get_todos(todo_repository)
     assert rows[0].text == dto1.text
+    assert rows[0].todo_list == mylist
     assert rows[1].text == dto2.text
+    assert rows[1].todo_list == mylist
 
     # Бонус: репозиторий умеет и счётчик
     assert await todo_repository.count() == 2
 
 
 async def test_can_save_a_POST_request(
-    aclient, url_for, rand_text, todo_repository: TodoRepository
+    aclient, new_lists_page_url: str, rand_text, todo_repository: TodoRepository
 ):
     item_text = rand_text()
     assert await todo_repository.count() == 0, await get_todos(todo_repository)
-    response = await aclient.post(
-        url_for("post_new_item"), data={"item_text": item_text}
-    )
+    response = await aclient.post(new_lists_page_url, data={"item_text": item_text})
     assert await todo_repository.count() == 1, await get_todos(todo_repository)
     new_item: Todo = await todo_repository.get_one_or_none()
     assert new_item.text == item_text
@@ -86,11 +99,11 @@ async def test_can_save_a_POST_request(
 
 
 async def test_redirects_after_POST(
-    aclient, lists_page_url, url_for, status_code, rand_text
+    aclient, lists_page_url, new_lists_page_url, status_code, rand_text
 ):
     item_text = rand_text()
     response = await aclient.post(
-        url_for("post_new_item"), data={"item_text": item_text}, follow_redirects=False
+        new_lists_page_url, data={"item_text": item_text}, follow_redirects=False
     )
     assert response.status_code == status_code.HTTP_302_FOUND
     assert "Location" in response.headers

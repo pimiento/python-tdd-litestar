@@ -3,8 +3,7 @@ from pathlib import Path
 
 from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
                                                   SQLAlchemyPlugin)
-from litestar import Litestar
-from litestar import MediaType, get
+from litestar import Litestar, MediaType, get
 from litestar.config.csrf import CSRFConfig
 from litestar.di import Provide
 from litestar.logging import LoggingConfig
@@ -13,7 +12,7 @@ from litestar.response import Redirect
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 
-from controllers import HealthController, ListsController
+from controllers import HealthController, IndexController, ListsController
 from db.base import Base
 from db.config import get_database_url
 
@@ -62,6 +61,7 @@ def create_app(db_session_provider=None) -> Litestar:
     )
     app_kwargs = dict(
         route_handlers=[
+            IndexController,
             HealthController,
             ListsController,
             favicon,

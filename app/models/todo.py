@@ -8,7 +8,14 @@ TodoWriteDTO = SQLAlchemyDTO[
     Annotated[
         Todo,
         DTOConfig(
-            exclude={"id", "created_at", "updated_at", "sa_orm_sentinel"},
+            exclude={
+                "id",
+                "created_at",
+                "updated_at",
+                "sa_orm_sentinel",
+                "list_id",
+                "todo_list",
+            },
             rename_fields={"text": "item_text"},
         ),
     ]

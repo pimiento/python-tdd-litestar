@@ -18,12 +18,11 @@ import sys
 from logging.config import fileConfig
 from pathlib import Path
 
+from alembic import context
 from dotenv import load_dotenv
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from alembic import context
 
 # Корень проекта добавляем в sys.path, чтобы `app.*` импортировался
 # независимо от текущей рабочей директории.
@@ -34,7 +33,10 @@ if str(PROJECT_ROOT) not in sys.path:
 # Подхватываем .env, чтобы не зависеть от того, кто и как запускает alembic.
 load_dotenv(PROJECT_ROOT / ".env")
 
-from app.db.base import Base
+# Импортируем пакет db целиком: его __init__ реэкспортирует модели, поэтому
+# они регистрируются в Base.metadata (иначе autogenerate предложит удалить
+# существующие таблицы вместо создания новых).
+from app.db import Base
 
 # Это объект Config из alembic.ini / pyproject.toml.
 config = context.config

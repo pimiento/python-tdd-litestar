@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from controllers import ListsController
-from db.todo import Todo, TodoRepository
+from db import Todo, TodoRepository, List, ListRepository
 from litestar.response import Template
 
 
@@ -15,6 +15,11 @@ async def todo_repository(async_session) -> TodoRepository:
     return TodoRepository(session=async_session)
 
 
+@pytest.fixture(scope="function")
+async def list_repository(async_session) -> ListRepository:
+    return ListRepository(session=async_session)
+
+
 async def test_renders_form(home_page_soup):
     form = home_page_soup.find("form", id="id_new_item_form")
     assert form
@@ -22,10 +27,11 @@ async def test_renders_form(home_page_soup):
 
 
 async def test_displays_all_list_items(
-    abadclient, lists_page_url: str, todo_repository: TodoRepository, rand_text
+    abadclient, lists_page_url: str, todo_repository: TodoRepository, list_repository: ListRepository, rand_text
 ):
-    dto1 = Todo(text=rand_text())
-    dto2 = Todo(text=rand_text())
+    mylist = await list_repository.add(List())
+    dto1 = Todo(text=rand_text(), todo_list=mylist)
+    dto2 = Todo(text=rand_text(), todo_list=mylist)
     await todo_repository.add(dto1)
     await todo_repository.add(dto2)
 

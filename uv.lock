@@ -749,15 +749,6 @@ wheels = [
 ]
 
 [[package]]
-name = "mimesis"
-version = "21.0.0"
-source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
-sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/ff/c4/adc61cf64898f045d85256c9fdd5832b0e6c048563bdbe6db277ac964229/mimesis-21.0.0.tar.gz", hash = "sha256:e3470d257cb49b7933fd9ed94e06aba22593274a2767dc1848f8b12423ffbd87" }
-wheels = [
-    { url = "https://mirror.yandex.ru/pypi/web/packages/e4/32/81d1b6ab65d8c5592987a302bacce1df2a675aa20e291aa695dc0122a379/mimesis-21.0.0-py3-none-any.whl", hash = "sha256:9809669f11b357e3e2521c4e5376cb90daf231bda34f468b49fb2128212f521e" },
-]
-
-[[package]]
 name = "msgspec"
 version = "0.21.1"
 source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
@@ -1625,8 +1616,8 @@ dependencies = [
 dev = [
     { name = "aiosqlite" },
     { name = "beautifulsoup4" },
+    { name = "faker" },
     { name = "ipdb" },
-    { name = "mimesis" },
     { name = "pytest-asyncio" },
     { name = "pytest-bdd" },
     { name = "pytest-notifier" },
@@ -1661,8 +1652,8 @@ requires-dist = [
 dev = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
+    { name = "faker", specifier = ">=40.0.0" },
     { name = "ipdb", specifier = ">=0.13.13" },
-    { name = "mimesis", specifier = ">=21.0.0" },
     { name = "pytest-asyncio", specifier = ">=1.4.0" },
     { name = "pytest-bdd", specifier = ">=8.1.0" },
     { name = "pytest-notifier", specifier = ">=1.0.4" },

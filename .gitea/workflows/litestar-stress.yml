@@ -13,17 +13,47 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run stress tests
-        run: just stress 20 8989 15 --args="-m unit" # количество-прогонов порт секунд-ждать аргументы-pytest
+        run: SQLALCHEMY_LOG_LEVEL=INFO DEBUG_FLAG=true just stress 30 8989 15 --args="-v --gherkin-terminal-reporter -p no:sugar"
 
       - name: Upload junit results
+        if: failure()
         uses: actions/upload-artifact@v3
         with:
           name: pytest-junit-results
           path: pytest-stress/junit-run*.xml
+
       - name: Upload stress reports
-        if: always()          # выгружать даже при падении job'а
+        if: failure()
         uses: actions/upload-artifact@v3
         with:
           name: pytest-stress-reports
           path: pytest-stress/stdout-run*.log
           if-no-files-found: error
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: pytest-failure-screenshots
+          path: pytest-stress/failure_screenshots/*
+          if-no-files-found: ignore
+
+      - name: notify via XMPP
+        if: always()
+        run: |
+          set -e
+          if [ -z "${SENDXMPP_CONFIGFILE_PATH}" ]; then
+            echo "SENDXMPP_CONFIGFILE_PATH is not set" >&2
+            exit 1
+          fi
+          JOB_URL="${{ gitea.server_url }}/${{ gitea.repository }}/actions/runs/${{ gitea.run_id }}/jobs/${{ gitea.job }}"
+          MSG=$(printf '%s\n' \
+            "Сборка ${{ gitea.repository }}" \
+            "Статус: ${{ job.status }}" \
+            "Событие: ${{ gitea.event_name }} от ${{ gitea.actor }}" \
+            "Коммит: ${{ gitea.sha }}" \
+            "Ссылка: ${{ gitea.server_url }}/${{ gitea.repository }}/commit/${{ gitea.sha }}" \
+            "Job: $JOB_URL")
+          printf '%s\n' "$MSG" | /usr/bin/go-sendxmpp --tls-version=12 \
+            -f "${SENDXMPP_CONFIGFILE_PATH}" \
+            "${{ secrets.XMPP_RECIPIENT }}"

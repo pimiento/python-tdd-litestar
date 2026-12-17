@@ -1,6 +1,9 @@
 {% extends "lists/index.html" %}
 
+{% set form_action = url_for("add_item_to_list", list_id=list_id) %}
+
 {% block header %}Твой список To-Do{% endblock header %}
+{% block form %}{{ super() }}{% endblock form %}
 {% block list %}
   <table id="id_list_table">
     {% for item in items %}

@@ -39,10 +39,10 @@ async def test_renders_input(home_page_soup):
     assert input, home_page_soup.html
 
 
-async def test_renders_form(home_page_soup, home_page_url):
+async def test_renders_form(home_page_soup, new_item_page_url):
     form = home_page_soup.find("form", id="id_new_item_form")
     assert form
-    expected_action = urlsplit(home_page_url).path
+    expected_action = urlsplit(new_item_page_url).path
     assert form["action"] == expected_action, form.get("action")
     assert form.get("method", "").upper() == "POST"
 
@@ -64,10 +64,14 @@ async def test_two_saves_create_two_rows(
 ):
     mylist = await list_repository.add(List())
 
+    # Создаём и сохраняем по одному: присвоение todo_list=mylist сразу
+    # кладёт Todo в mylist.todos (back_populates). Если держать в коллекции
+    # ещё не добавленный в сессию объект, flush первого Todo споткнётся о
+    # него с SAWarning «not in session, add operation along 'List.todos'…».
     dto1 = Todo(text=rand_text(), todo_list=mylist)
-    dto2 = Todo(text=rand_text(), todo_list=mylist)
-
     obj1 = await todo_repository.add(dto1)
+
+    dto2 = Todo(text=rand_text(), todo_list=mylist)
     obj2 = await todo_repository.add(dto2)
 
     saved_list = await list_repository.get_one_or_none()
@@ -87,11 +91,11 @@ async def test_two_saves_create_two_rows(
 
 
 async def test_can_save_a_POST_request(
-    aclient, new_lists_page_url: str, rand_text, todo_repository: TodoRepository
+    aclient, new_item_page_url: str, rand_text, todo_repository: TodoRepository
 ):
     item_text = rand_text()
     assert await todo_repository.count() == 0, await get_todos(todo_repository)
-    response = await aclient.post(new_lists_page_url, data={"item_text": item_text})
+    response = await aclient.post(new_item_page_url, data={"item_text": item_text})
     assert await todo_repository.count() == 1, await get_todos(todo_repository)
     new_item: Todo = await todo_repository.get_one_or_none()
     assert new_item.text == item_text
@@ -99,16 +103,22 @@ async def test_can_save_a_POST_request(
 
 
 async def test_redirects_after_POST(
-    aclient, lists_page_url, new_lists_page_url, status_code, rand_text
+    aclient,
+    url_for,
+    new_item_page_url: str,
+    status_code,
+    rand_text,
+    list_repository: ListRepository,
 ):
     item_text = rand_text()
     response = await aclient.post(
-        new_lists_page_url, data={"item_text": item_text}, follow_redirects=False
+        new_item_page_url, data={"item_text": item_text}, follow_redirects=False
     )
     assert response.status_code == status_code.HTTP_302_FOUND
     assert "Location" in response.headers
     redirect_url: str = response.headers["Location"]
-    assert redirect_url == lists_page_url
+    new_list = await list_repository.get_one()
+    assert redirect_url == url_for("lists", list_id=new_list.id)
 
 
 async def test_only_saves_items_when_necessary(

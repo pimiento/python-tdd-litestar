@@ -2,9 +2,11 @@
 
 {% block body %}
   <h1>{% block header %}Создать новый список To-Do{% endblock header %}</h1>
-  <form method="POST" id="id_new_item_form" action={{ url_for("index") }}>
+  {% block form %}
+  <form method="POST" id="id_new_item_form" action="{{ form_action | default(url_for('post_new_item')) }}">
     {{ csrf_input | safe }}
     <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
   </form>
+  {% endblock form %}
   {% block list %}{% endblock list %}
 {% endblock body %}

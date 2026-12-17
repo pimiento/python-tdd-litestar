@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
 APP_DIR: Path = BASE_DIR / "app"
 TESTS_DIR: Path = APP_DIR / "tests"
-SCREENSHOT_DIR: Path = TESTS_DIR / "failure_screenshots"
+SCREENSHOT_DIR: Path = Path(os.getenv("FAILURE_SCREENSHOT_DIR", TESTS_DIR / "failure_screenshots"))
 
 # Подхватываем .env и помечаем окружение тестовым ДО импорта app.main:
 # app/db/config.py выбирает TEST_DB_URL именно по APP_ENV, а SQLAlchemy-плагин
@@ -23,10 +23,9 @@ os.environ["APP_ENV"] = "test"
 import pytest
 from app.main import app, create_app
 from bs4 import BeautifulSoup
+from faker import Faker
 from litestar import status_codes as sc
 from litestar.testing import AsyncTestClient
-from mimesis import Generic
-from mimesis.locales import Locale
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from sqlalchemy import event
@@ -67,17 +66,57 @@ def test_db_url() -> str:
 
 
 @pytest.fixture(scope="session")
+def func_test_db_url(test_db_url: str) -> str:
+    """URL БД живого сервера функциональных тестов (FUNC_TEST_DB_URL из .env).
+
+    Функциональные тесты ходят по HTTP в отдельный процесс (granian),
+    запущенный с ``APP_ENV=func``. Этот процесс коммитит напрямую в
+    ``FUNC_TEST_DB_URL`` — отдельную базу, чтобы функциональные записи
+    не были видны unit-тестам (они работают с ``TEST_DB_URL`` и читают
+    закоммиченные данные из неё).
+
+    Для не-SQLite БД (например, PostgreSQL) URL-ы обязаны указывать на разные
+    базы: иначе живой сервер коммитит в ту же базу, что читают unit-тесты, и
+    получаются плавающие падения вида ``assert 3 == 1`` / ``MultipleResultsFound``.
+    Для SQLite это допустимо — unit-тесты всё равно пишут в отдельный файл
+    (см. ``db_engine``).
+    """
+    url = os.getenv("FUNC_TEST_DB_URL")
+    if not url:
+        raise RuntimeError(
+            "Не задана переменная окружения FUNC_TEST_DB_URL. "
+            f"Добавьте её в {BASE_DIR / '.env'}."
+        )
+
+    test_url = make_url(test_db_url)
+    func_url = make_url(url)
+    same_target = (
+        func_url.get_backend_name() == test_url.get_backend_name()
+        and (func_url.host, func_url.port, func_url.database)
+        == (test_url.host, test_url.port, test_url.database)
+    )
+    if test_url.get_backend_name() != "sqlite" and same_target:
+        raise RuntimeError(
+            "FUNC_TEST_DB_URL совпадает с TEST_DB_URL "
+            f"({func_url.host}:{func_url.port}/{func_url.database}). "
+            "Живой сервер функциональных тестов коммитит "
+            "напрямую в эту базу, поэтому unit-тесты видят его записи и "
+            "падают «на пустом месте». Укажите ОТДЕЛЬНУЮ базу, например "
+            f"{func_url.set(database=(func_url.database or '') + '_func')}, "
+            "и создайте её заранее (для PostgreSQL: "
+            f"CREATE DATABASE {func_url.database}_func OWNER "
+            f"{func_url.username};)."
+        )
+    return url
+
+
+@pytest.fixture(scope="session")
 async def home_page_url(url_for) -> str:
     return url_for("index")
 
 
 @pytest.fixture(scope="session")
-async def lists_page_url(url_for) -> str:
-    return url_for("lists")
-
-
-@pytest.fixture(scope="session")
-async def new_lists_page_url(url_for) -> str:
+async def new_item_page_url(url_for) -> str:
     return url_for("post_new_item")
 
 
@@ -142,7 +181,6 @@ async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngi
             conn.exec_driver_sql("BEGIN")
 
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
 
@@ -186,20 +224,25 @@ async def clean_live_db(request) -> AsyncIterator[None]:
     """Чистит таблицы в БД живого сервера перед каждым функциональным тестом.
 
     Функциональные тесты ходят по HTTP в отдельный процесс (granian),
-    запущенный с ``APP_ENV=test``: он коммитит напрямую в ``TEST_DB_URL``.
+    запущенный с ``APP_ENV=func``: он коммитит напрямую в
+    ``FUNC_TEST_DB_URL`` — отдельную от unit-тестов базу.
     Транзакционная изоляция ``async_session`` на этот процесс не
     распространяется, поэтому без явной очистки записи протекают между
     примерами (например, нумерация строк в таблице to-do начинается не с 1).
     Unit-тесты используют собственные сессии и в очистке не нуждаются.
 
-    Подключаемся именно к ``TEST_DB_URL`` (а не к производному SQLite-файлу
-    из ``db_engine``): живой сервер пишет в исходный файл/базу.
+    Подключаемся именно к ``FUNC_TEST_DB_URL`` (а не к ``TEST_DB_URL``
+    unit-тестов и не к производному SQLite-файлу из ``db_engine``):
+    живой сервер пишет в исходный файл/базу.
     """
     if "func" not in request.keywords:
         yield
         return
 
-    url = make_url(os.getenv("TEST_DB_URL"))
+    # Запрашиваем фикстуру только для функциональных тестов, чтобы прогон
+    # ``just unit`` не требовал наличия FUNC_TEST_DB_URL.
+    func_test_db_url = request.getfixturevalue("func_test_db_url")
+    url = make_url(func_test_db_url)
     engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with engine.begin() as conn:
@@ -281,8 +324,20 @@ def url_for(live_server) -> Callable[[str], str]:
 
 @pytest.fixture(scope="function")
 def rand_text():
-    generic = Generic(locale=Locale.RU)
-    return generic.text.sentence
+    """Уникальный «случайный» текст для тестовых записей.
+
+    ``fake.unique`` гарантирует, что в пределах теста не будет повторов.
+    Прежний mimesis для локали RU брал предложения из фиксированного корпуса
+    всего из ~25 строк, поэтому соседние вызовы легко совпадали и, например,
+    ``test_displays_only_items_for_that_list`` падал «на пустом месте»
+    (obj2.text == obj3.text).
+    """
+    fake = Faker("ru_RU")
+
+    def _rand_text() -> str:
+        return fake.unique.sentence()
+
+    return _rand_text
 
 
 @pytest.fixture(scope="session")

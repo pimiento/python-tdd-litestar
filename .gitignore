@@ -338,3 +338,4 @@ dkms.conf
 .#*
 *.code-workspace
 *.sqlite
+pytest-stress/

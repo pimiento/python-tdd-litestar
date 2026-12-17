@@ -2,7 +2,8 @@
 
 URL подключения берётся из `.env`:
 
-* ``APP_ENV=test`` -> ``TEST_DB_URL``;
+* ``APP_ENV=test`` -> ``TEST_DB_URL`` (unit-тесты);
+* ``APP_ENV=func`` -> ``FUNC_TEST_DB_URL`` (живой сервер функциональных тестов);
 * любое другое значение (по умолчанию ``prod``) -> ``PROD_DB_URL``.
 
 Так `pytest` (см. ``app/tests/conftest.py``) и команда
@@ -54,7 +55,12 @@ target_metadata = Base.metadata
 def get_database_url() -> str:
     """Возвращает URL БД в зависимости от APP_ENV."""
     app_env = os.getenv("APP_ENV", "prod").strip().lower()
-    key = "TEST_DB_URL" if app_env == "test" else "PROD_DB_URL"
+    if app_env == "test":
+        key = "TEST_DB_URL"
+    elif app_env == "func":
+        key = "FUNC_TEST_DB_URL"
+    else:
+        key = "PROD_DB_URL"
     url = os.getenv(key)
     if not url:
         raise RuntimeError(

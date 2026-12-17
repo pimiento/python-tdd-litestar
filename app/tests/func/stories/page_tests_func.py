@@ -447,6 +447,14 @@ _NEGATIVE_EXISTENCE_PATTERNS = [
 # 'нет текста "..." без кавычек'
 _NEGATIVE_TEXT_PATTERN = re.compile(r"^нет\s+текста\b(.*)$", re.IGNORECASE)
 
+# Команда-цепочка: 'нет элемента с id=X' [; 'с тэгом Y'] ; 'с текстом Z'
+# Отдельные звенья цепочки (разделены ';') разбираются ниже.
+_NEGATIVE_ELEMENT_ID_PATTERN = re.compile(
+    r"""^нет\s+элемента\s+с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$"""
+)
+_WITH_TAG_PATTERN = re.compile(r"""^с\s+тэгом\s+(['"]?)([^'"]+?)\1\s*$""")
+_WITH_TEXT_PATTERN = re.compile(r"^с\s+текстом\b(.*)$", re.IGNORECASE)
+
 
 def _parse_negative_tag(rule: str):
     """Если правило — 'нет тэга X', вернуть имя тэга, иначе None."""
@@ -469,6 +477,48 @@ def _parse_negative_text(rule: str):
     if m is None:
         return None
     return _extract_text(m.group(1).strip())
+
+
+def _parse_negative_element_id(rule: str):
+    """Если правило — 'нет элемента с id=X', вернуть X, иначе None.
+
+    Отличается от ``_parse_negative_existence`` тем, что это звено может
+    продолжаться командами 'с тэгом ...' / 'с текстом ...' (см. page_checker).
+    """
+    m = _NEGATIVE_ELEMENT_ID_PATTERN.match(rule)
+    return m.group(2) if m else None
+
+
+def _parse_with_tag(rule: str):
+    """Если правило — 'с тэгом X', вернуть X, иначе None."""
+    m = _WITH_TAG_PATTERN.match(rule)
+    return m.group(2) if m else None
+
+
+def _parse_with_text(rule: str):
+    """Если правило — 'с текстом ...', вернуть искомый текст, иначе None.
+
+    Поддерживаются обе формы:
+      * ``с текстом "Z" без кавычек`` — текст в кавычках, кавычки снимаются;
+      * ``с текстом Z``               — текст без кавычек, берётся как есть.
+    Дополнительно понимается ``с текстом "Z"`` (в кавычках, без маркера).
+    """
+    m = _WITH_TEXT_PATTERN.match(rule)
+    if m is None:
+        return None
+    rest = m.group(1).strip()
+    if not rest:
+        return None
+
+    # Форма с маркером 'без кавычек' — вытаскиваем содержимое кавычек.
+    if re.search(r"\bбез\s+кавычек\b", rest):
+        return _extract_text(rest)
+
+    # Форма без маркера: если кавычки обрамляют ВЕСЬ текст — снимаем их,
+    # иначе (в т.ч. 'с текстом Z') берём строку как есть.
+    if len(rest) >= 2 and rest[0] in "\"'" and rest[-1] == rest[0]:
+        return rest[1:-1]
+    return rest
 
 
 # ============================================================
@@ -663,6 +713,38 @@ def _assert_absent(waiter: WebDriverWait, by, value, describe: str) -> None:
         ) from None
 
 
+def _assert_no_element_with_text(
+    waiter: WebDriverWait, by, value: str, tag: str | None, expected: str
+) -> None:
+    """Ждёт, пока на странице не останется элемента (by, value), внутри
+    которого (или в самом элементе, если tag не задан) есть текст expected.
+
+    Отсутствие самого контейнера — валидный результат (в отличие от правила
+    'в элементе с id=…; в тэге …; нет текста …', которое ЖДЁТ контейнер).
+    """
+    where = f"{by}={value!r}" + (f" > {tag}" if tag else "")
+
+    def _absent(driver) -> bool:
+        for container in driver.find_elements(by, value):
+            candidates = (
+                container.find_elements(By.TAG_NAME, tag)
+                if tag
+                else [container]
+            )
+            for el in candidates:
+                if expected in (el.get_attribute("outerHTML") or ""):
+                    return False
+        return True
+
+    try:
+        waiter.until(_absent)
+    except TimeoutException:
+        raise AssertionError(
+            f"Ожидалось отсутствие элемента {where} с текстом {expected!r}, "
+            f"но он найден."
+        ) from None
+
+
 def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: str):
     """
     Ждёт, пока значение атрибута ХОТЯ БЫ У ОДНОГО элемента из набора
@@ -716,6 +798,16 @@ def page_checker(users: Users, rules: str):
 
         нет элемента с id=id_list_table; в тэге tr;
             нет текста "1: Buy peacock feathers" без кавычек
+
+    Отрицательные правила-«цепочки» (команда может состоять из нескольких
+    звеньев, разделённых ';'):
+
+        нет элемента с id=id_list_table; с тэгом tr;
+            с текстом "1: Buy peacock feathers" без кавычек
+
+        нет тэга tr; с текстом "1: Buy peacock feathers" без кавычек
+
+        нет элемента с id=id_list_table; с текстом "1: ..." без кавычек
     """
 
     session = users.current
@@ -724,6 +816,10 @@ def page_checker(users: Users, rules: str):
 
     elements = None  # накопленный список контейнеров (None = вся страница)
     attr_name = None  # целевой атрибут (если задан)
+    # Активная команда-цепочка: dict(by, value, describe, tag) или None.
+    # Собирается из звеньев 'нет элемента с id=…' / 'нет тэга …' [; 'с тэгом …']
+    # и завершается звеном 'с текстом …' (или проверкой отсутствия в конце).
+    chain = None
 
     # Если среди правил есть отрицательная проверка текста ('нет текста ...'),
     # вложенные локаторы ищутся «мягко»: отсутствие совпадений (например, пустая
@@ -740,15 +836,49 @@ def page_checker(users: Users, rules: str):
         if not rule:
             continue
 
-        # 0) отрицание: 'нет тэга ...'
-        negative_tag = _parse_negative_tag(rule)
-        if negative_tag is not None:
-            _assert_absent(
-                waiter, By.TAG_NAME, negative_tag, f"тэга {negative_tag!r}"
-            )
+        # 0) продолжение команды-цепочки: 'с тэгом ...' / 'с текстом ...'
+        if chain is not None:
+            tag = _parse_with_tag(rule)
+            if tag is not None:
+                chain["tag"] = tag
+                continue
+            text = _parse_with_text(rule)
+            if text is not None:
+                _assert_no_element_with_text(
+                    waiter, chain["by"], chain["value"], chain["tag"], text
+                )
+                chain = None
+                elements = None
+                continue
+            # Правило не относится к цепочке — сначала завершаем её проверкой
+            # отсутствия, затем обрабатываем правило обычным путём.
+            _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])
+            chain = None
+
+        # 0.5) старт команды-цепочки: 'нет элемента с id=X'
+        negative_id = _parse_negative_element_id(rule)
+        if negative_id is not None:
+            chain = {
+                "by": By.ID,
+                "value": negative_id,
+                "describe": f"элемента {negative_id!r}",
+                "tag": None,
+            }
+            elements = []
             continue
 
-        # 0.5) отрицание: 'нет элемента ...' — внутри нечего искать
+        # 0.6) старт команды-цепочки: 'нет тэга X'
+        negative_tag = _parse_negative_tag(rule)
+        if negative_tag is not None:
+            chain = {
+                "by": By.TAG_NAME,
+                "value": negative_tag,
+                "describe": f"тэга {negative_tag!r}",
+                "tag": None,
+            }
+            continue
+
+        # 0.7) прочие отрицания: 'нет элемента с классом/css ...'
         negative_existence = _parse_negative_existence(rule)
         if negative_existence is not None:
             by, value = negative_existence
@@ -815,3 +945,8 @@ def page_checker(users: Users, rules: str):
             continue
 
         raise AssertionError(f"Неизвестное правило: {rule!r}")
+
+    # Незакрытая команда-цепочка (без финального 'с текстом ...') означает
+    # обычную проверку отсутствия контейнера/тэга.
+    if chain is not None:
+        _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])

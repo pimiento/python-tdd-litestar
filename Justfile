@@ -3,6 +3,10 @@ set shell := ["bash", "-c"]
 # Переменные
 port := env("PORT", "8000")
 pytest_args := ""
+# Уровень логов SQLAlchemy (всё дерево логгеров sqlalchemy) для тестов.
+# WARNING (по умолчанию) — SQL не выводится; INFO/DEBUG — выводится.
+# Включить: `SQLALCHEMY_LOG_LEVEL=INFO just unit` / `just f` (или =DEBUG)
+sql_log_level := env("SQLALCHEMY_LOG_LEVEL", "WARNING")
 uv := require("uv")
 
 # Экспорт переменных окружения
@@ -25,11 +29,9 @@ alias start := run
 
 [arg("port", help="номер IP-порта", pattern='\d+'),
 arg("wait", help="сколько допустимо ждать запуск сервера", pattern='\d+')]
-test-run port=port wait="1": (reset-test)
-  @APP_ENV="test" uv run alembic downgrade base
-  @APP_ENV="test" uv run alembic upgrade head
-  @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV=test DEBUG_FLAG=true)"
-  @APP_ENV="test" DEBUG_FLAG=true uv run granian --host 127.0.0.1 --port {{port}} \
+test-run port=port wait="1": (reset-test) (reset-func-test)
+  @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV=func DEBUG_FLAG=true)"
+  @APP_ENV="func" DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL={{sql_log_level}} uv run granian --host 127.0.0.1 --port {{port}} \
     --interface asgi --no-ws --log-level=debug --access-log \
     --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' \
     main:app > /dev/null &
@@ -42,7 +44,7 @@ debug port=port app_env="prod":
   @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}} DEBUG_FLAG=true)"
   # Запускаем сервер на переднем плане. trap перехватывает SIGINT и SIGTERM.
   @trap 'echo "Останавливаем сервер..."; just stop {{port}}; exit 0' INT TERM; \
-  APP_ENV={{app_env}} DEBUG_FLAG=true uv run granian --host 127.0.0.1 --port {{port}} --interface asgi --no-ws --log-level=debug --access-log --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' main:app
+  APP_ENV={{app_env}} DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL=INFO uv run granian --host 127.0.0.1 --port {{port}} --interface asgi --no-ws --log-level=debug --access-log --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' main:app
 
 alias d := debug
 
@@ -70,7 +72,7 @@ alias ch := check
 # Красиво подождать 5 секунд
 [arg("port", help="номер IP-порта", pattern='\d+'),
 arg("wait", help="Сколько допустимо ждать секунд до запуска сервера", pattern='\d+')]
-sleep port=port wait="1":
+sleep port=port wait="15":
   #!/usr/bin/env -S uv run --script
   # /// script
   # requires-python = ">=3.14"
@@ -104,7 +106,7 @@ sleep port=port wait="1":
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
 test port=port args=pytest_args: (test-run port) && (stop port)
-  -uv run pytest --port={{port}} {{args}}
+  -SQLALCHEMY_LOG_LEVEL={{sql_log_level}} uv run pytest --port={{port}} {{args}}
 
 alias tests := test
 alias t := test
@@ -122,7 +124,7 @@ alias f := test-func
 # Запуск только unit-тестов
 [arg("args", help="аргументы для вызова pytest", long)]
 test-unit args=pytest_args:
-	-uv run pytest -m unit -n=auto {{args}}
+	-SQLALCHEMY_LOG_LEVEL={{sql_log_level}} uv run pytest -m unit -n=auto {{args}}
 
 alias unit := test-unit
 alias u := test-unit
@@ -155,12 +157,32 @@ migrate-test:
   @echo "Накатываем миграции в тестовой базе"
   APP_ENV=test uv run alembic upgrade head
 
+alias mt := migrate-test
+
 reset-test:
   @echo "Сбрасываем записи в тестовой базе"
   @just downgrade-test
   @just migrate-test
 
-alias mt := migrate-test
+alias reset := reset-test
+alias res := reset-test
+alias rt := reset-test
+
+# Сброс БД живого сервера функциональных тестов (FUNC_TEST_DB_URL)
+downgrade-func-test:
+	APP_ENV=func uv run alembic downgrade base
+
+migrate-func-test:
+  @echo "Накатываем миграции в БД функциональных тестов"
+  APP_ENV=func uv run alembic upgrade head
+
+reset-func-test:
+  @echo "Сбрасываем записи в БД функциональных тестов"
+  @just downgrade-func-test
+  @just migrate-func-test
+
+alias reset-func := reset-func-test
+alias rft := reset-func-test
 
 # Показать текущую ревизию Alembic. Если передан аргумент — запустить с APP_ENV=test
 [arg("app_env", help="значение APP_ENV", pattern='\w*')]
@@ -171,7 +193,7 @@ alembic-current app_env="":
 # Запустить watchexec с автоматическим запуском тестов
 [arg('port', help="номер IP-порта", pattern='\d+'),
 arg("args", help="аргументы для вызова pytest", long)]
-watch port=port args=pytest_args: (run port "test") && (stop port)
+watch port=port args=pytest_args: (test-run port) && (stop port)
   -watchexec --exts py,html,css,js,feature -- uv run pytest --port={{port}} {{args}}
 
 alias w := watch
@@ -180,7 +202,7 @@ alias w := watch
 # Запустить watchexec с автоматическим запуском тестов
 [arg("args", help="аргументы для вызова pytest", long)]
 unit-watch port=port args=pytest_args:
-  -APP_ENV="test" watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
+  -APP_ENV="test" SQLALCHEMY_LOG_LEVEL={{sql_log_level}} watchexec --exts py,html,css,js -- uv run pytest -m 'unit' {{args}}
 
 alias uw := unit-watch
 alias wu := unit-watch
@@ -198,23 +220,25 @@ stress runs="10" port=port wait="10" args=pytest_args: (test-run port wait) && (
   rm -rf "${PTD}"
   mkdir -p "${PTD}"
   fails=0
+  greens=0
 
   for i in $(seq 1 {{runs}}); do
     just reset-test
 
     # PYTHONUNBUFFERED — чтобы pytest писал в лог по мере выполнения,
     # а не одним куском в конце. -v вместо -q — чтобы в логе были имена тестов.
-    if ! (PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-         timeout 1800 uv run pytest -v {{args}} --notifier-off \
+    if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
+         timeout 1800 uv run pytest --port={{port}} -v {{args}} --notifier-off \
          --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
          ) > "${PTD}/stdout-run$i.log" 2>&1; then
       fails=$((fails+1))
-      echo "=== прогон $i УПАЛ ==="
+      echo "=== прогон $i УПАЛ (${greens} | ${fails} | {{runs}}) ==="
       grep -m1 'randomly-seed' "${PTD}/stdout-run$i.log" || true
       # покажем хвост лога, чтобы сразу видеть причину
       tail -n 40 "${PTD}/stdout-run$i.log"
     else
-      echo "=== прогон $i зелёный ==="
+      greens=$((greens+1))
+      echo "=== прогон $i зелёный (${greens} | ${fails} | {{runs}}) ==="
     fi
   done
 
@@ -224,7 +248,6 @@ stress runs="10" port=port wait="10" args=pytest_args: (test-run port wait) && (
     echo "Провалено прогонов: $fails"
     exit 1
   fi
-
 
 # Показать это сообщение
 [default]

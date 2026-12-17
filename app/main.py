@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 
+from advanced_alchemy.config import AsyncSessionConfig
 from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
                                                   SQLAlchemyPlugin)
 from litestar import Litestar, MediaType, get
@@ -21,6 +22,14 @@ APP_DIR: Path = BASE_DIR / "app"
 TEMPLATES_DIR: Path = APP_DIR / "templates"
 STATIC_DIR: Path = APP_DIR / "static"
 
+# Уровень логирования всего дерева логгеров ``sqlalchemy`` (и драйвера
+# ``aiosqlite``). SQLAlchemy пишет сами SQL-запросы на уровне INFO, события
+# пула соединений — на DEBUG, а aiosqlite — свои операции на DEBUG.
+# По умолчанию «глушим» этот шум, чтобы прогон тестов не тонул в логах.
+# Включить можно переменной окружения:
+#   SQLALCHEMY_LOG_LEVEL=INFO  just unit / just f
+#   SQLALCHEMY_LOG_LEVEL=DEBUG just unit / just f
+SQLALCHEMY_LOG_LEVEL = os.getenv("SQLALCHEMY_LOG_LEVEL", "WARNING").upper()
 DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
 CSRF_SECRET = "rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ"
 
@@ -45,8 +54,16 @@ def create_app(db_session_provider=None) -> Litestar:
         },
         log_exceptions="always",
         loggers={
-            "sqlalchemy.engine": {
-                "level": "INFO",
+            "sqlalchemy": {
+                "level": SQLALCHEMY_LOG_LEVEL,
+                "handlers": ["queue_listener"],
+                "propagate": False,
+            },
+            # aiosqlite на уровне DEBUG пишет «executing …»/«operation …
+            # completed» на каждый вызов. Это не поддерево sqlalchemy, поэтому
+            # глушим его тем же флагом отдельно.
+            "aiosqlite": {
+                "level": SQLALCHEMY_LOG_LEVEL,
                 "handlers": ["queue_listener"],
                 "propagate": False,
             },
@@ -85,6 +102,7 @@ def create_app(db_session_provider=None) -> Litestar:
             connection_string=get_database_url(),
             metadata=Base.metadata,
             create_all=False,
+            session_config=AsyncSessionConfig(expire_on_commit=False),
         )
         db_plugin = SQLAlchemyPlugin(config=db_config)
 

@@ -1,8 +1,10 @@
+from uuid import UUID
+
 from db import List, ListRepository, Todo, TodoRepository
 from litestar import Controller, Request, get, post
 from litestar.datastructures import FormMultiDict
 from litestar.di import NamedDependency, Provide
-from litestar.params import URLEncodedBody
+from litestar.params import FromPath, URLEncodedBody
 from litestar.response import Redirect, Template
 from models.todo import TodoWriteDTO
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,14 +32,33 @@ class ListsController(Controller):
     }
 
     @get(
-        path=["/the-only-list-in-the-world/", "/the-only-list-in-the-world"],
+        path=["/{list_id:uuid}/", "/{list_id:uuid}"],
         name="lists",
     )
     async def lists_page(
-        self, todo_repository: NamedDependency[TodoRepository]
+        self, list_id: FromPath[UUID], todo_repository: NamedDependency[TodoRepository]
     ) -> Template:
-        items: list[Todo] = await todo_repository.get_many()
-        return Template("lists/lists.html", context={"items": items})
+        items: list[Todo] = await todo_repository.get_many(list_id=list_id, order_by=("id", False))
+        return Template(
+            "lists/lists.html", context={"items": items, "list_id": list_id}
+        )
+
+    @post(
+        path=["/{list_id:uuid}/add_item/", "/{list_id:uuid}/add_item"],
+        name="add_item_to_list",
+        dto=TodoWriteDTO,
+    )
+    async def add_item_to_page(
+        self,
+        request: Request,
+        list_id: FromPath[UUID],
+        todo_repository: NamedDependency[TodoRepository],
+        data: URLEncodedBody[Todo],
+    ) -> Redirect:
+        await todo_repository.add(
+            Todo(text=data.text, list_id=list_id), auto_commit=True
+        )
+        return Redirect(request.url_for("lists", list_id=list_id))
 
     @post(path=["/new/", "/new"], name="post_new_item", dto=TodoWriteDTO)
     async def new_item(
@@ -50,4 +71,4 @@ class ListsController(Controller):
         nulist = await list_repository.add(List())
         todo = Todo(text=data.text, todo_list=nulist)
         await todo_repository.add(todo, auto_commit=True)
-        return Redirect(request.url_for("lists"))
+        return Redirect(request.url_for("lists", list_id=nulist.id))

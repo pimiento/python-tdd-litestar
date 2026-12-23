@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any, cast
 
 from advanced_alchemy.config import AsyncSessionConfig
 from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
@@ -32,6 +33,17 @@ STATIC_DIR: Path = APP_DIR / "static"
 SQLALCHEMY_LOG_LEVEL = os.getenv("SQLALCHEMY_LOG_LEVEL", "WARNING").upper()
 DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
 CSRF_SECRET = "rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ"
+
+
+def static(name: str, t: str | None = None) -> str:
+    if t is None:
+        assert "." in name, f"Некорректное имя файла: {name}"
+        t = name.rsplit(".", 1)[-1].lower()
+        if t in ["png", "svg", "ico", "jpeg", "jpg", "gif", "webp"]:
+            t = "img"
+    assert t in ["css", "js", "img"], f"wrong type-name {t}"
+    prefix: str = "/static/" + t + "/"
+    return prefix + name
 
 
 @get("/favicon.ico", name="favicon", media_type=MediaType.HTML, exclude_from_csrf=True)
@@ -71,12 +83,26 @@ def create_app(db_session_provider=None) -> Litestar:
     )
 
     csrf_config = CSRFConfig(secret=CSRF_SECRET)
+
+    def configure_jinja_engine(jinja_engine: JinjaTemplateEngine) -> None:
+        _globals = cast(dict[str, Any], jinja_engine.engine.globals)
+        _globals["base_url"] = (
+            f"http://127.0.0.1:{os.getenv('GRANIAN_PORT', '80')}/"
+            if os.getenv("APP_ENV", "prod").lower() != "prod"
+            else os.getenv("PROD_BASE_URL", "http://127.0.0.1")
+        )
+        _globals["js_dir"] = "static/js"
+        _globals["css_dir"] = "static/css"
+        _globals["img_dir"] = "static/img"
+        _globals["static"] = static
+
     template_engine = JinjaTemplateEngine
     template_config: TemplateConfig = TemplateConfig(
         directory=TEMPLATES_DIR,
         engine=template_engine,
+        engine_callback=configure_jinja_engine,
     )
-    app_kwargs = dict(
+    app_kwargs: dict = dict(
         route_handlers=[
             IndexController,
             HealthController,

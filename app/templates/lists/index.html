@@ -5,7 +5,12 @@
   {% block form %}
   <form method="POST" id="id_new_item_form" action="{{ form_action | default(url_for('post_new_item')) }}">
     {{ csrf_input | safe }}
-    <input id="id_new_item" name="item_text" placeholder="Введите to-do элемент">
+    <input
+      id="id_new_item"
+      name="item_text"
+      placeholder="Введите to-do элемент"
+      class="fixed left-1/2 -translate-x-1/2"
+    >
   </form>
   {% endblock form %}
   {% block list %}{% endblock list %}

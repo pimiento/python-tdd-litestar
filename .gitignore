@@ -339,3 +339,4 @@ dkms.conf
 *.code-workspace
 *.sqlite
 pytest-stress/
+app/static/css/site.css

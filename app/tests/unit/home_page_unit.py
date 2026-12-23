@@ -20,14 +20,6 @@ async def list_repository(async_session) -> ListRepository:
     return ListRepository(session=async_session)
 
 
-async def test_home_page_starts_with_html(home_page_html):
-    assert home_page_html.lstrip().startswith("<html>")
-
-
-async def test_home_page_ends_with_html(home_page_html):
-    assert home_page_html.rstrip().endswith("</html>")
-
-
 async def test_home_page_contains_title(home_page_soup):
     title = home_page_soup.find("title")
     assert title

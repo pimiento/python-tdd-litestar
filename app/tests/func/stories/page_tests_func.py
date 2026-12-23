@@ -138,15 +138,6 @@ def users(
 # ============================================================
 
 
-@given(
-    parsers.parse("я захожу на страницу {page_name}"),
-)
-def get_page(users: Users, url_for: Callable[[str], str], page_name: str):
-    """заходим по адресу page_name"""
-    users.reset_current()
-    users.current.browser.visit(url_for(page_name))
-
-
 @then(parsers.parse("доступен favicon"))
 def check_favicon_url(browser: DriverAPI):
     driver = browser.driver
@@ -167,21 +158,104 @@ def check_favicon_url(browser: DriverAPI):
         )
 
 
+def _parse_params_list(raw: str) -> dict[str, str]:
+    """Разбирает 'f=foo, b=bar, z=buzz' → {'f': 'foo', 'b': 'bar', 'z': 'buzz'}.
+
+    Допускает пробелы вокруг запятых и '='. Значения могут быть в кавычках.
+    """
+    params: dict[str, str] = {}
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise AssertionError(f"Параметр {part!r} должен иметь вид key=value")
+        k, v = part.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] in "\"'" and v[-1] == v[0]:
+            v = v[1:-1]
+        params[k] = v
+    return params
+
+
+def _build_url(
+    url_for: Callable[..., str],
+    page_name: str,
+    params: dict[str, str],
+) -> str:
+    """Собирает URL из имени страницы/плейсхолдера и словаря параметров.
+
+    - Если page_name развернулся в полный URL — параметры добавляются вручную
+      (с учётом уже имеющегося '?').
+    - Иначе — url_for(page_name, **params).
+    """
+    resolved_name = _resolve_placeholders(page_name, {"url_for": url_for})
+    resolved_params = {
+        k: _resolve_placeholders(v, {"url_for": url_for}) for k, v in params.items()
+    }
+
+    if resolved_name.startswith(("http://", "https://", "/")):
+        if not resolved_params:
+            return resolved_name
+        sep = "&" if "?" in resolved_name else "?"
+        query = "&".join(f"{k}={v}" for k, v in resolved_params.items())
+        return f"{resolved_name}{sep}{query}"
+
+    return url_for(resolved_name, **resolved_params)
+
+
+@given(parsers.parse("я захожу на страницу {page_name}"))
+def get_page(users: Users, url_for: Callable[[str], str], page_name: str):
+    """Заходит на страницу.
+
+    page_name может быть:
+      - именем страницы: 'index' → url_for('index')
+      - плейсхолдером: '{{index}}' → url_for('index')
+      - готовым URL: 'http://...' или '/path' → visit напрямую
+    """
+    resolved = _resolve_placeholders(page_name, {"url_for": url_for})
+    users.reset_current()
+    if resolved.startswith(("http://", "https://", "/")):
+        users.current.browser.visit(resolved)
+    else:
+        users.current.browser.visit(url_for(resolved))
+
+
 @given(
     parsers.parse(
         "я захожу на страницу {page_name} с параметром {param_name}={param_value}"
     ),
 )
-def get_page(
+def get_page_w_parameter(
     users: Users,
     url_for: Callable[[str], str],
     page_name: str,
     param_name: str,
     param_value: str,
 ):
-    """заходим по адресу page_name + param"""
+    """Заходит на страницу с одним параметром (через единый _build_url)."""
+    url = _build_url(url_for, page_name, {param_name: param_value})
     users.reset_current()
-    users.current.browser.visit(url_for(page_name, **{param_name: param_value}))
+    users.current.browser.visit(url)
+
+
+@given(
+    parsers.parse("я захожу на страницу {page_name} с параметрами {params}"),
+)
+def get_page_w_params(
+    users: Users,
+    url_for: Callable[[str], str],
+    page_name: str,
+    params: str,
+):
+    """Заходит на страницу с несколькими параметрами.
+
+    Пример: 'с параметрами f=foo, b=bar, z=buzz'.
+    """
+    url = _build_url(url_for, page_name, _parse_params_list(params))
+    users.reset_current()
+    users.current.browser.visit(url)
 
 
 @given(parsers.parse("пользователь {user} заходит на страницу {page_name}"))
@@ -189,7 +263,51 @@ def user_visits_page(
     users: Users, url_for: Callable[[str], str], user: str, page_name: str
 ):
     """Пользователь user открывает страницу page_name в собственной сессии."""
-    users.login(user).browser.visit(url_for(page_name))
+    resolved = _resolve_placeholders(page_name, {"url_for": url_for})
+    if resolved.startswith(("http://", "https://", "/")):
+        users.login(user).browser.visit(resolved)
+    else:
+        users.login(user).browser.visit(url_for(resolved))
+
+
+@given(
+    parsers.parse(
+        "пользователь {user} заходит на страницу {page_name} "
+        "с параметром {param_name}={param_value}"
+    ),
+)
+def user_visits_page_w_parameter(
+    users: Users,
+    url_for: Callable[[str], str],
+    user: str,
+    page_name: str,
+    param_name: str,
+    param_value: str,
+):
+    """Пользователь user открывает страницу с одним параметром (через _build_url)."""
+    url = _build_url(url_for, page_name, {param_name: param_value})
+    users.login(user).browser.visit(url)
+
+
+@given(
+    parsers.parse(
+        "пользователь {user} заходит на страницу {page_name} " "с параметрами {params}"
+    ),
+)
+def user_visits_page_w_params(
+    users: Users,
+    url_for: Callable[[str], str],
+    user: str,
+    page_name: str,
+    params: str,
+):
+    """Пользователь user открывает страницу с несколькими параметрами.
+
+    page_name и значения параметров могут содержать плейсхолдеры {{...}}.
+    Пример: 'с параметрами f=foo, b=bar, z=buzz'.
+    """
+    url = _build_url(url_for, page_name, _parse_params_list(params))
+    users.login(user).browser.visit(url)
 
 
 # ============================================================
@@ -218,12 +336,48 @@ def enter_quotted_text_into_id(
         "{user} вводит в элемент с id={elem_id} текст {input_text} без кавычек"
     )
 )
-def user_enters_quotted_text(
-    users: Users, user: str, elem_id: str, input_text: str
-):
+@given(
+    parsers.parse(
+        "{user} вводит в элемент с id={elem_id} текст {input_text} без кавычек"
+    )
+)
+def user_enters_quotted_text(users: Users, user: str, elem_id: str, input_text: str):
     """Пользователь user вводит текст в поле своей сессии и отправляет форму."""
     session = users.get(user)
     _enter_text(session.waiter, elem_id, cleaner(input_text))
+
+
+def _set_window_size(browser, hor: int, vert: int) -> None:
+    """Устанавливает размер окна для splinter-браузера."""
+    driver = browser.driver
+    hor = int(hor)
+    vert = int(vert)
+
+    # Selenium 4: set_window_rect({width, height})
+    if hasattr(driver, "set_window_rect"):
+        driver.set_window_rect(width=hor, height=vert)
+        return
+
+    # Selenium 3: set_window_size
+    if hasattr(driver, "set_window_size"):
+        driver.set_window_size(hor, vert)
+        return
+
+    # Fallback через CDP / JS
+    driver.execute_script(f"window.resizeTo({hor}, {vert});")
+
+
+@when(parsers.parse("я устанавливаю размер экрана {hor}x{vert}"))
+@given(parsers.parse("я устанавливаю размер экрана {hor}x{vert}"))
+def set_browser_size(users: Users, hor: int, vert: int):
+    _set_window_size(users.current.browser, hor, vert)
+
+
+@when(parsers.parse("{user} устанавливает размер экрана {hor}x{vert}"))
+@given(parsers.parse("{user} устанавливает размер экрана {hor}x{vert}"))
+def user_set_browser_size(users: Users, user: str, hor: int, vert: int):
+    session = users.get(user)
+    _set_window_size(session.browser, hor, vert)
 
 
 def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
@@ -271,6 +425,193 @@ def _wait_until_detached(waiter: WebDriverWait, element) -> None:
 def _clean_regex(pattern: str) -> str:
     """Убирает кавычки и префикс ``r`` из регулярного выражения шага."""
     return cleaner(pattern).removeprefix("r")
+
+
+# ============================================================
+#              ПОДСТАНОВКА {{name(...)}} → url_for(...)
+# ============================================================
+
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*([^{}]+?)\s*\}\}")
+
+
+def _parse_placeholder_call(body: str):
+    """Разбирает 'index(q=hello,w=word)' → ('index', {}, {'q': 'hello', 'w': 'word'})
+    и 'static(site.css)' → ('static', ('site.css',), {}).
+
+    Возвращает (name, args, kwargs).
+    Допускает пробелы вокруг запятых и '='. Значения — без кавычек
+    (кавычки, если есть, снимаются).
+    """
+    body = body.strip()
+    m = re.match(r"^([\w-]+)\s*(?:\((.*)\))?$", body)
+    if not m:
+        raise AssertionError(f"Не удалось разобрать плейсхолдер {{{{{body}}}}}")
+    name = m.group(1)
+    args_raw = m.group(2)
+    args: list[str] = []
+    kwargs: dict[str, str] = {}
+    if args_raw and args_raw.strip():
+        parts = [p.strip() for p in args_raw.split(",") if p.strip()]
+        # Если есть '=' хотя бы в одной части — режим kwargs.
+        if any("=" in p for p in parts):
+            for part in parts:
+                if "=" not in part:
+                    raise AssertionError(
+                        f"Аргумент {part!r} в {{{{{body}}}}} должен иметь вид key=value"
+                    )
+                k, v = part.split("=", 1)
+                k = k.strip()
+                v = v.strip()
+                if len(v) >= 2 and v[0] in "\"'" and v[-1] == v[0]:
+                    v = v[1:-1]
+                kwargs[k] = v
+        else:
+            # Позиционные аргументы: 'static(site.css)' или 'static(site.css, js)'
+            for part in parts:
+                v = part.strip()
+                if len(v) >= 2 and v[0] in "\"'" and v[-1] == v[0]:
+                    v = v[1:-1]
+                args.append(v)
+    return name, args, kwargs
+
+
+def _resolve_placeholders(text: str, callables: dict[str, Callable[..., str]]) -> str:
+    """Заменяет все {{name}} / {{name(...)}} на вызов соответствующей функции.
+
+    - 'index' / 'index(q=hello)' → url_for('index', q='hello')
+    - 'static' / 'static(site.css)' → static('site.css')
+    """
+
+    def _sub(m: re.Match) -> str:
+        name, args, kwargs = _parse_placeholder_call(m.group(1))
+        if name in callables:
+            return callables[name](*args, **kwargs)
+        return callables["url_for"](name, *args, **kwargs)
+
+    return _PLACEHOLDER_RE.sub(_sub, text)
+
+
+# ============================================================
+#                  ПОЛОЖЕНИЕ ЭЛЕМЕНТА
+# ============================================================
+
+_COORD = r"(?:центр|-?\d+)"
+
+_POS_X_RE = re.compile(rf"по-x\s+({_COORD})(?:\s*±\s*(\d+))?")
+_POS_Y_RE = re.compile(rf"по-y\s+({_COORD})(?:\s*±\s*(\d+))?")
+_POS_PAIR_RE = re.compile(rf"\(\s*({_COORD})\s*,\s*({_COORD})\s*\)(?:\s*±\s*(\d+))?")
+
+DEFAULT_TOLERANCE = 0
+
+
+def _parse_coord(raw: str):
+    """'центр' → 'центр', иначе int."""
+    return "центр" if raw == "центр" else int(raw)
+
+
+def _parse_position_spec(rest: str):
+    """Разбирает 'хвост' правила в (x, dx, y, dy).
+
+    x/y — int | 'центр' | None. Дельта по умолчанию DEFAULT_TOLERANCE.
+    """
+    rest = rest.strip()
+
+    m = _POS_PAIR_RE.search(rest)
+    if m:
+        x = _parse_coord(m.group(1))
+        y = _parse_coord(m.group(2))
+        d = int(m.group(3)) if m.group(3) is not None else DEFAULT_TOLERANCE
+        return x, d, y, d
+
+    x = dx = y = dy = None
+    mx = _POS_X_RE.search(rest)
+    if mx:
+        x = _parse_coord(mx.group(1))
+        dx = int(mx.group(2)) if mx.group(2) is not None else DEFAULT_TOLERANCE
+    my = _POS_Y_RE.search(rest)
+    if my:
+        y = _parse_coord(my.group(1))
+        dy = int(my.group(2)) if my.group(2) is not None else DEFAULT_TOLERANCE
+
+    if x is None and y is None:
+        raise AssertionError(
+            f"Не удалось разобрать ожидаемое положение из {rest!r}. "
+            f"Ожидается 'по-x N±d', 'по-y N±d', '(N, M)±d' "
+            f"или 'центр' вместо N/M."
+        )
+    return x, dx, y, dy
+
+
+@then(parsers.parse("расположение элемента с id={elem_id} {rest}"))
+def check_element_position(
+    browser: DriverAPI,
+    waiter: WebDriverWait,
+    elem_id: str,
+    rest: str,
+):
+    """Проверяет положение элемента с id=elem_id.
+
+    Формы:
+        по-x 512±10
+        по-x 512±10 по-y 100±10
+        по-y 100±10
+        по-x центр±10 по-y центр±10
+        (512, 100)±10
+        (центр, центр)±10
+
+    Число — левый верхний угол элемента (element.rect).
+    'центр' — центр элемента должен совпадать с центром вьюпорта
+    (window.innerWidth/2, window.innerHeight/2). ±d необязательна.
+    """
+    x, dx, y, dy = _parse_position_spec(rest)
+
+    element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
+    rect = element.rect  # x, y, width, height
+
+    # Центр элемента в координатах документа (rect уже с учётом прокрутки).
+    elem_cx = rect["x"] + rect["width"] / 2
+    elem_cy = rect["y"] + rect["height"] / 2
+
+    # Центр вьюпорта — через JS, т.к. rect в координатах документа.
+    vp_w, vp_h = browser.driver.execute_script(
+        "return [window.innerWidth, window.innerHeight];"
+    )
+    vp_cx, vp_cy = vp_w / 2, vp_h / 2
+
+    errors = []
+
+    if x is not None:
+        if x == "центр":
+            diff = elem_cx - vp_cx
+            if abs(diff) > dx:
+                errors.append(
+                    f"по-x центр: ожидался центр вьюпорта {vp_cx}±{dx}, "
+                    f"центр элемента {elem_cx} (отклонение {diff:+.1f})"
+                )
+        else:
+            diff = rect["x"] - x
+            if abs(diff) > dx:
+                errors.append(f"по-x: ожидалось {x}±{dx}, получено {rect['x']}")
+
+    if y is not None:
+        if y == "центр":
+            diff = elem_cy - vp_cy
+            if abs(diff) > dy:
+                errors.append(
+                    f"по-y центр: ожидался центр вьюпорта {vp_cy}±{dy}, "
+                    f"центр элемента {elem_cy} (отклонение {diff:+.1f})"
+                )
+        else:
+            diff = rect["y"] - y
+            if abs(diff) > dy:
+                errors.append(f"по-y: ожидалось {y}±{dy}, получено {rect['y']}")
+
+    if errors:
+        raise AssertionError(
+            f"Элемент id={elem_id!r} расположен не в ожидаемом месте: "
+            + "; ".join(errors)
+            + f". rect={rect}, viewport={vp_w}x{vp_h}"
+        )
 
 
 @then(parsers.parse("адрес страницы соответствует {pattern}"))
@@ -366,6 +707,122 @@ def _parse_locator(rule: str):
 
 
 # ============================================================
+#        ЛОКАТОР ПО АТРИБУТУ: 'в meta-элементе rel=canonical'
+# ============================================================
+
+# 'в meta-элементе rel=canonical' / 'в link-элементе rel=stylesheet'
+# / 'в meta-элементе property=og:url'
+_ATTR_LOCATOR_RE = re.compile(
+    r"""^в\s+([\w-]+)-элементе\s+([\w:-]+)\s*=\s*(['"]?)([^'"]+?)\3\s*$"""
+)
+
+
+def _parse_attr_locator(rule: str):
+    """Если правило — 'в <tag>-элементе <attr>=<value>', вернуть (by, value).
+
+    Ищем по XPath: //tag[@attr='value']. Возвращает (By.XPATH, expr).
+    """
+    m = _ATTR_LOCATOR_RE.match(rule)
+    if not m:
+        return None
+    tag, attr, _q, val = m.group(1), m.group(2), m.group(3), m.group(4)
+    # Экранируем одинарные кавычки в значении для XPath
+    safe_val = val.replace("'", "\\'")
+    return (By.XPATH, f"//{tag}[@{attr}='{safe_val}']")
+
+
+# ============================================================
+#        ПРОВЕРКА АТРИБУТА: 'есть href=http://...'
+# ============================================================
+
+_ATTR_VALUE_RE = re.compile(r"""^(?:я\s+)?есть\s+([\w:-]+)\s*=\s*(['"]?)(.+?)\2\s*$""")
+
+
+def _parse_attr_value(rule: str):
+    """Если правило — 'есть attr=value', вернуть (attr, value), иначе None."""
+    m = _ATTR_VALUE_RE.match(rule)
+    if not m:
+        return None
+    return m.group(1), m.group(3)
+
+
+def _raw_attribute(el, attr_name: str) -> str | None:
+    """Возвращает сырое (как в HTML) значение атрибута из outerHTML.
+
+    Selenium get_attribute('href') / ('src') / ('action') возвращает
+    разрешённый абсолютный URL (браузер резолвит его относительно
+    document.baseURI). outerHTML хранит атрибут в том виде, как он записан
+    в разметке. Для проверок «как в итоговом HTML» используем именно его.
+    """
+    try:
+        html = el.get_attribute("outerHTML") or ""
+    except Exception:
+        return None
+
+    # Ищем attr_name="..." или attr_name='...' или attr_name=value (без кавычек)
+    m = re.search(
+        rf"""(?<![\w-]){re.escape(attr_name)}\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))""",
+        html,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    return next(g for g in m.groups() if g is not None)
+
+
+def _check_attribute_equals(
+    waiter: WebDriverWait,
+    elements,
+    attr_name: str,
+    expected: str,
+    *,
+    locator_desc: str | None = None,
+) -> None:
+    """Ждёт, пока у ХОТЯ БЫ ОДНОГО элемента сырое значение атрибута attr_name
+    (из HTML, без резолва браузером) будет равно expected.
+
+    Сравнение точное (==), не подстрока.
+    Если совпадения нет, в ошибке выводится:
+      - описание локатора (если передано),
+      - ожидаемое значение,
+      - фактические сырые значения,
+      - фрагменты outerHTML для наглядности.
+    """
+    elements = _as_list(elements)
+    if elements is None:
+        raise AssertionError(
+            f"Атрибут {attr_name!r} нельзя проверять без элемента-контейнера"
+        )
+
+    def _any_ok(driver) -> bool:
+        for el in elements:
+            val = _raw_attribute(el, attr_name)
+            if val == expected:
+                return True
+        return False
+
+    try:
+        waiter.until(_any_ok)
+    except TimeoutException:
+        actual = [_raw_attribute(el, attr_name) for el in elements]
+        where = locator_desc or f"элементов ({len(elements)})"
+        samples = []
+        for el in elements:
+            try:
+                html = el.get_attribute("outerHTML") or ""
+            except Exception:
+                html = "<недоступен>"
+            samples.append(html[:300])
+
+        raise AssertionError(
+            f"Не совпало значение атрибута {attr_name!r} для {where}.\n"
+            f"  Ожидалось: {expected!r}\n"
+            f"  Получено:   {actual!r}\n"
+            f"  Элементы:\n" + "\n".join(f"    - {s}" for s in samples)
+        ) from None
+
+
+# ============================================================
 #                       АТРИБУТ
 # ============================================================
 
@@ -418,6 +875,149 @@ def _parse_existence(rule: str):
 
 
 # ============================================================
+#            ВИДИМОСТЬ ЭЛЕМЕНТА (без текста)
+# ============================================================
+
+_VISIBLE_ELEMENT_PATTERNS = [
+    # 'вижу элемент с id=foo' / 'я вижу элемент с id=foo'
+    (
+        re.compile(
+            r"""^(?:я\s+)?вижу\s+элемент\s+с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.ID, m.group(2)),
+    ),
+    # 'вижу элемент с классом foo'
+    (
+        re.compile(
+            r"""^(?:я\s+)?вижу\s+элемент\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CLASS_NAME, m.group(2)),
+    ),
+    # 'вижу элемент с css селектором ...'
+    (
+        re.compile(
+            r"""^(?:я\s+)?вижу\s+элемент\s+с\s+css\s+селектором\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CSS_SELECTOR, m.group(2)),
+    ),
+    # 'вижу тэг h1'
+    (
+        re.compile(r"""^(?:я\s+)?вижу\s+тэг\s+(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.TAG_NAME, m.group(2)),
+    ),
+]
+
+
+def _parse_visible_element(rule: str):
+    """Если правило — 'вижу элемент/тэг ...', вернуть (by, value), иначе None."""
+    for pattern, builder in _VISIBLE_ELEMENT_PATTERNS:
+        m = pattern.match(rule)
+        if m:
+            return builder(m)
+    return None
+
+
+def _check_element_visible(waiter: WebDriverWait, by, value) -> None:
+    """Ждёт, пока хотя бы один элемент (by, value) станет видимым.
+
+    Видимость — is_displayed(). Для <title> is_displayed() всегда False,
+    поэтому для тэга title считаем видимым факт наличия (title не отображается
+    в теле страницы, но он «виден» как заголовок вкладки).
+    """
+
+    def _visible(driver) -> bool:
+        for el in driver.find_elements(by, value):
+            try:
+                if el.tag_name.lower() == "title":
+                    return True
+                if el.is_displayed():
+                    return True
+            except Exception:
+                continue
+        return False
+
+    try:
+        waiter.until(_visible)
+    except TimeoutException:
+        raise AssertionError(
+            f"Ожидался видимый элемент {by}={value!r}, но он не найден " f"или скрыт."
+        ) from None
+
+
+# ============================================================
+#          НЕВИДИМОСТЬ ЭЛЕМЕНТА (без текста)
+# ============================================================
+
+
+def _check_element_not_visible(waiter: WebDriverWait, by, value) -> None:
+    """Ждёт, пока НИ ОДИН элемент (by, value) не будет видимым.
+
+    Элемент считается «не вижу», если его нет в DOM или он есть, но
+    is_displayed() == False. Для <title> is_displayed() всегда False,
+    поэтому 'не вижу тэг title' выполняется, как только <title> есть в DOM
+    (он и не отображается в теле страницы) — это ожидаемое поведение.
+    """
+
+    def _not_visible(driver) -> bool:
+        for el in driver.find_elements(by, value):
+            try:
+                if el.tag_name.lower() == "title":
+                    # <title> не отображается в теле — считаем «не вижу».
+                    continue
+                if el.is_displayed():
+                    return False
+            except Exception:
+                continue
+        return True
+
+    try:
+        waiter.until(_not_visible)
+    except TimeoutException:
+        raise AssertionError(
+            f"Ожидалось, что элемент {by}={value!r} не виден, " f"но он отображается."
+        ) from None
+
+
+_NOT_VISIBLE_ELEMENT_PATTERNS = [
+    # 'не вижу элемент с id=foo' / 'я не вижу элемент с id=foo'
+    (
+        re.compile(
+            r"""^(?:я\s+)?не\s+вижу\s+элемент\s+с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.ID, m.group(2)),
+    ),
+    # 'не вижу элемент с классом foo'
+    (
+        re.compile(
+            r"""^(?:я\s+)?не\s+вижу\s+элемент\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CLASS_NAME, m.group(2)),
+    ),
+    # 'не вижу элемент с css селектором ...'
+    (
+        re.compile(
+            r"""^(?:я\s+)?не\s+вижу\s+элемент\s+с\s+css\s+селектором\s+(['"]?)([^'"]+?)\1\s*$"""
+        ),
+        lambda m: (By.CSS_SELECTOR, m.group(2)),
+    ),
+    # 'не вижу тэг h1'
+    (
+        re.compile(r"""^(?:я\s+)?не\s+вижу\s+тэг\s+(['"]?)([^'"]+?)\1\s*$"""),
+        lambda m: (By.TAG_NAME, m.group(2)),
+    ),
+]
+
+
+def _parse_not_visible_element(rule: str):
+    """Если правило — 'не вижу элемент/тэг ...', вернуть (by, value), иначе None."""
+    for pattern, builder in _NOT_VISIBLE_ELEMENT_PATTERNS:
+        m = pattern.match(rule)
+        if m:
+            return builder(m)
+    return None
+
+
+# ============================================================
 #                 ОТСУТСТВИЕ ЭЛЕМЕНТА/ТЕКСТА
 # ============================================================
 
@@ -431,9 +1031,7 @@ _NEGATIVE_EXISTENCE_PATTERNS = [
         lambda m: (By.ID, m.group(2)),
     ),
     (
-        re.compile(
-            r"""^нет\s+элемента\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""
-        ),
+        re.compile(r"""^нет\s+элемента\s+с\s+классом\s+(['"]?)([^'"]+?)\1\s*$"""),
         lambda m: (By.CLASS_NAME, m.group(2)),
     ),
     (
@@ -727,9 +1325,7 @@ def _assert_no_element_with_text(
     def _absent(driver) -> bool:
         for container in driver.find_elements(by, value):
             candidates = (
-                container.find_elements(By.TAG_NAME, tag)
-                if tag
-                else [container]
+                container.find_elements(By.TAG_NAME, tag) if tag else [container]
             )
             for el in candidates:
                 if expected in (el.get_attribute("outerHTML") or ""):
@@ -771,43 +1367,45 @@ def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: 
 
 
 @then(parsers.parse("на странице {rules}"))
-def page_checker(users: Users, rules: str):
+def page_checker(
+    users: Users, url_for: Callable[[str], str], static: Callable[..., str], rules: str
+):
     """
-    Примеры правил (разделяются ';'):
+    Примеры правил (разделяются '→'):
 
-        в элементе с id=id_list_table; в тэге tr;
+        в элементе с id=id_list_table → в тэге tr →
             есть текст "1: Buy peacock feathers" без кавычек
 
-        в тэге title; вижу "To-Do" без кавычек
+        в тэге title → вижу "To-Do" без кавычек
 
-        в элементе с id=id_new_item; атрибут placeholder;
+        в элементе с id=id_new_item → атрибут placeholder →
             есть текст "Введите to-do элемент" без кавычек
 
-        я вижу текст "Контакты"; вижу "Главная"
+        я вижу текст "Контакты" → вижу "Главная"
 
         есть тэг h1
 
         есть элемент с id=element_id
 
-        есть элемент с id=id_list_table; в тэге tr;
+        есть элемент с id=id_list_table → в тэге tr →
             есть текст "1: Buy peacock feathers" без кавычек
 
     Отрицательные правила:
 
         нет тэга table
 
-        нет элемента с id=id_list_table; в тэге tr;
+        нет элемента с id=id_list_table → в тэге tr →
             нет текста "1: Buy peacock feathers" без кавычек
 
     Отрицательные правила-«цепочки» (команда может состоять из нескольких
-    звеньев, разделённых ';'):
+    звеньев, разделённых '→'):
 
-        нет элемента с id=id_list_table; с тэгом tr;
+        нет элемента с id=id_list_table → с тэгом tr →
             с текстом "1: Buy peacock feathers" без кавычек
 
-        нет тэга tr; с текстом "1: Buy peacock feathers" без кавычек
+        нет тэга tr → с текстом "1: Buy peacock feathers" без кавычек
 
-        нет элемента с id=id_list_table; с текстом "1: ..." без кавычек
+        нет элемента с id=id_list_table → с текстом "1: ..." без кавычек
     """
 
     session = users.current
@@ -816,22 +1414,21 @@ def page_checker(users: Users, rules: str):
 
     elements = None  # накопленный список контейнеров (None = вся страница)
     attr_name = None  # целевой атрибут (если задан)
-    # Активная команда-цепочка: dict(by, value, describe, tag) или None.
-    # Собирается из звеньев 'нет элемента с id=…' / 'нет тэга …' [; 'с тэгом …']
-    # и завершается звеном 'с текстом …' (или проверкой отсутствия в конце).
-    chain = None
+    chain = None  # активная команда-цепочка
+    last_locator_desc: str | None = None  # исходное правило-локатор для диагностики
 
     # Если среди правил есть отрицательная проверка текста ('нет текста ...'),
     # вложенные локаторы ищутся «мягко»: отсутствие совпадений (например, пустая
-    # таблица без строк <tr>) — нормальный результат, а не ошибка. Иначе
-    # _find_all_in ждал бы появления <tr> и падал по таймауту.
+    # таблица без строк <tr>) — нормальный результат, а не ошибка.
     has_negative_text = any(
         _parse_negative_text(r.strip()) is not None
-        for r in rules.split(";")
+        for r in rules.split("→")
         if r.strip()
     )
 
-    for raw_rule in rules.split(";"):
+    rules = _resolve_placeholders(rules, {"url_for": url_for, "static": static})
+
+    for raw_rule in rules.split("→"):
         rule = raw_rule.strip()
         if not rule:
             continue
@@ -849,9 +1446,8 @@ def page_checker(users: Users, rules: str):
                 )
                 chain = None
                 elements = None
+                last_locator_desc = None
                 continue
-            # Правило не относится к цепочке — сначала завершаем её проверкой
-            # отсутствия, затем обрабатываем правило обычным путём.
             _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])
             chain = None
 
@@ -865,6 +1461,7 @@ def page_checker(users: Users, rules: str):
                 "tag": None,
             }
             elements = []
+            last_locator_desc = rule
             continue
 
         # 0.6) старт команды-цепочки: 'нет тэга X'
@@ -876,6 +1473,7 @@ def page_checker(users: Users, rules: str):
                 "describe": f"тэга {negative_tag!r}",
                 "tag": None,
             }
+            last_locator_desc = rule
             continue
 
         # 0.7) прочие отрицания: 'нет элемента с классом/css ...'
@@ -884,17 +1482,24 @@ def page_checker(users: Users, rules: str):
             by, value = negative_existence
             _assert_absent(waiter, by, value, f"элемента {value!r}")
             elements = []
+            last_locator_desc = rule
+            continue
+
+        # 0.8) локатор по атрибуту: 'в meta-элементе rel=canonical'
+        attr_locator = _parse_attr_locator(rule)
+        if attr_locator is not None:
+            by, value = attr_locator
+            elements = _find_all_in(waiter, elements, by, value)
+            last_locator_desc = rule
             continue
 
         # 1) локатор — ищем ВСЕ совпадения
         locator = _parse_locator(rule)
         if locator is not None:
             by, value = locator
-            # Внешний контейнер (первый локатор) всё равно ждём — он должен
-            # существовать. Вложенные локаторы при отрицательной проверке
-            # берём как есть, не дожидаясь появления.
             require = not (has_negative_text and elements is not None)
             elements = _find_all_in(waiter, elements, by, value, require=require)
+            last_locator_desc = rule
             continue
 
         # 1.5) проверка наличия элемента — тоже ищем все
@@ -902,6 +1507,27 @@ def page_checker(users: Users, rules: str):
         if existence is not None:
             by, value = existence
             elements = _find_all_in(waiter, elements, by, value)
+            last_locator_desc = rule
+            continue
+
+        # 1.6) 'вижу элемент ...' / 'вижу тэг ...' — проверка видимости
+        visible_element = _parse_visible_element(rule)
+        if visible_element is not None:
+            by, value = visible_element
+            _check_element_visible(waiter, by, value)
+            elements = None
+            attr_name = None
+            last_locator_desc = None
+            continue
+
+        # 1.7) 'не вижу элемент ...' / 'не вижу тэг ...' — проверка невидимости
+        not_visible_element = _parse_not_visible_element(rule)
+        if not_visible_element is not None:
+            by, value = not_visible_element
+            _check_element_not_visible(waiter, by, value)
+            elements = None
+            attr_name = None
+            last_locator_desc = None
             continue
 
         # 2) атрибут?
@@ -916,6 +1542,23 @@ def page_checker(users: Users, rules: str):
             _check_no_text(browser, elements, negative_text)
             elements = None
             attr_name = None
+            last_locator_desc = None
+            continue
+
+        # 2.6) проверка значения атрибута: 'есть href=http://...'
+        attr_value = _parse_attr_value(rule)
+        if attr_value is not None:
+            attr_name, expected = attr_value
+            _check_attribute_equals(
+                waiter,
+                elements,
+                attr_name,
+                expected,
+                locator_desc=last_locator_desc,
+            )
+            elements = None
+            attr_name = None
+            last_locator_desc = None
             continue
 
         # 3) команда проверки
@@ -939,14 +1582,12 @@ def page_checker(users: Users, rules: str):
             else:  # 'есть'
                 _check_source_text(browser, elements, expected)
 
-            # сбрасываем контекст после терминальной команды
             elements = None
             attr_name = None
+            last_locator_desc = None
             continue
 
         raise AssertionError(f"Неизвестное правило: {rule!r}")
 
-    # Незакрытая команда-цепочка (без финального 'с текстом ...') означает
-    # обычную проверку отсутствия контейнера/тэга.
     if chain is not None:
         _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])

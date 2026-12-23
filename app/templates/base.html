@@ -1,7 +1,17 @@
-<html>
+<!DOCTYPE html>
+<html lang="ru">
   <head>
     <title>{% block title %}списки To-Do{% endblock title %}</title>
-    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Личный список дел (To-Do) !" />
+    <meta property="og:title" content="Список дел" />
+    <meta property="og:description" content="Список дел, чего бы человек хотел сделать в ближайшее время" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{ base_url }}" />
+    <meta rel="canonical" href="{{ base_url }}" />
+    <link rel="stylesheet" href="{{ static('site.css') }}" />
+    <link rel="icon" type="image/svg+xml" href="{{ static('favicon.svg') }}">
   </head>
   <body>
     {% block body %}

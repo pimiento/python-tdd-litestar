@@ -12,7 +12,9 @@ from dotenv import load_dotenv
 BASE_DIR: Path = Path(__file__).resolve().parents[2]
 APP_DIR: Path = BASE_DIR / "app"
 TESTS_DIR: Path = APP_DIR / "tests"
-SCREENSHOT_DIR: Path = Path(os.getenv("FAILURE_SCREENSHOT_DIR", TESTS_DIR / "failure_screenshots"))
+SCREENSHOT_DIR: Path = Path(
+    os.getenv("FAILURE_SCREENSHOT_DIR", TESTS_DIR / "failure_screenshots")
+)
 
 # Подхватываем .env и помечаем окружение тестовым ДО импорта app.main:
 # app/db/config.py выбирает TEST_DB_URL именно по APP_ENV, а SQLAlchemy-плагин
@@ -39,6 +41,7 @@ if TYPE_CHECKING:
     from litestar import Litestar
 
 from db.base import Base
+from main import static as sttc
 
 logger = logging.getLogger(__name__)
 
@@ -90,11 +93,11 @@ def func_test_db_url(test_db_url: str) -> str:
 
     test_url = make_url(test_db_url)
     func_url = make_url(url)
-    same_target = (
-        func_url.get_backend_name() == test_url.get_backend_name()
-        and (func_url.host, func_url.port, func_url.database)
-        == (test_url.host, test_url.port, test_url.database)
-    )
+    same_target = func_url.get_backend_name() == test_url.get_backend_name() and (
+        func_url.host,
+        func_url.port,
+        func_url.database,
+    ) == (test_url.host, test_url.port, test_url.database)
     if test_url.get_backend_name() != "sqlite" and same_target:
         raise RuntimeError(
             "FUNC_TEST_DB_URL совпадает с TEST_DB_URL "
@@ -118,6 +121,17 @@ async def home_page_url(url_for) -> str:
 @pytest.fixture(scope="session")
 async def new_item_page_url(url_for) -> str:
     return url_for("post_new_item")
+
+
+@pytest.fixture(scope="session")
+def static():
+    """Возвращает URL статического файла.
+
+    Пример: static('site.css') → '/static/site.css'.
+    Второй аргумент t (тип) можно передать явно: static('site.css', 'css')
+    или опустить — тип определится по расширению.
+    """
+    return sttc
 
 
 @pytest.fixture(scope="function")

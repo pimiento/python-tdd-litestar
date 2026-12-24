@@ -1,9 +1,12 @@
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
+from controllers import IndexController, ListsController
 from db.list import List, ListRepository
 from db.todo import Todo, TodoRepository
+from litestar.response import Template
 
 
 async def get_todos(todo_repository):
@@ -37,6 +40,17 @@ async def test_renders_form(home_page_soup, new_item_page_url):
     expected_action = urlsplit(new_item_page_url).path
     assert form["action"] == expected_action, form.get("action")
     assert form.get("method", "").upper() == "POST"
+
+
+async def test_uses_index_template():
+    controller = IndexController(owner=None)
+    view = IndexController.home_page.fn
+    response = await view(
+        self=controller,
+        request=SimpleNamespace(session={}),
+    )
+    assert isinstance(response, Template)
+    assert response.template_name == "lists/index.html"
 
 
 async def test_form_csrf(abadclient, home_page_url):

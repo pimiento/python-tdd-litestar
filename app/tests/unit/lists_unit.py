@@ -1,4 +1,6 @@
+import uuid
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
@@ -59,7 +61,12 @@ async def test_uses_list_template(todo_repository: TodoRepository):
     controller = ListsController(owner=None)
     # Litestar оборачивает метод в обработчик маршрута; исходная функция — .fn
     view = ListsController.lists_page.fn
-    response = await view(controller, None, todo_repository)
+    response = await view(
+        self=controller,
+        request=SimpleNamespace(session={}),
+        list_id=uuid.uuid4(),
+        todo_repository=todo_repository,
+    )
     assert isinstance(response, Template)
     assert response.template_name == "lists/lists.html"
 

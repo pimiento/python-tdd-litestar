@@ -1,12 +1,14 @@
+from typing import Annotated
 from uuid import UUID
 
-from db import List, ListRepository, Todo, TodoRepository
+from db.list import List, ListRepository
+from db.todo import Todo, TodoReadDTO, TodoRepository, TodoWrite
 from litestar import Controller, Request, get, post
 from litestar.datastructures import FormMultiDict
 from litestar.di import NamedDependency, Provide
-from litestar.params import FromPath, URLEncodedBody
+from litestar.enums import RequestEncodingType
+from litestar.params import Body, FromPath, URLEncodedBody
 from litestar.response import Redirect, Template
-from models.todo import TodoWriteDTO
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -31,44 +33,68 @@ class ListsController(Controller):
         "list_repository": Provide(provide_list_repository),
     }
 
+    async def get_todos(
+        self,
+        list_id: UUID,
+        todo_repository: NamedDependency[TodoRepository],
+        errors: dict[str, str] | None,
+    ) -> Template:
+        items: list[Todo] = await todo_repository.get_many(
+            list_id=list_id, order_by=("id", False)
+        )
+        if errors is None:
+            errors = {}
+        return Template(
+            "lists/lists.html",
+            context={"items": items, "list_id": list_id, "errors": errors},
+        )
+
     @get(
         path=["/{list_id:uuid}/", "/{list_id:uuid}"],
         name="lists",
     )
     async def lists_page(
-        self, list_id: FromPath[UUID], todo_repository: NamedDependency[TodoRepository]
+        self,
+        request: Request,
+        list_id: FromPath[UUID],
+        todo_repository: NamedDependency[TodoRepository],
     ) -> Template:
-        items: list[Todo] = await todo_repository.get_many(list_id=list_id, order_by=("id", False))
-        return Template(
-            "lists/lists.html", context={"items": items, "list_id": list_id}
+        flash = request.session.pop("flash", {})
+        return await self.get_todos(
+            list_id, todo_repository, errors=flash.get("errors")
         )
 
     @post(
         path=["/{list_id:uuid}/add_item/", "/{list_id:uuid}/add_item"],
         name="add_item_to_list",
-        dto=TodoWriteDTO,
     )
     async def add_item_to_page(
         self,
         request: Request,
         list_id: FromPath[UUID],
         todo_repository: NamedDependency[TodoRepository],
-        data: URLEncodedBody[Todo],
+        data: Annotated[TodoWrite, Body(media_type=RequestEncodingType.URL_ENCODED)],
     ) -> Redirect:
-        await todo_repository.add(
-            Todo(text=data.text, list_id=list_id), auto_commit=True
-        )
+        if not (errors := data.validate()):
+            await todo_repository.add(
+                Todo(text=data.cleaned_text, list_id=list_id), auto_commit=True
+            )
+        request.session["flash"] = {"errors": errors}
         return Redirect(request.url_for("lists", list_id=list_id))
 
-    @post(path=["/new/", "/new"], name="post_new_item", dto=TodoWriteDTO)
+    @post(path=["/new/", "/new"], name="post_new_item")
     async def new_item(
         self,
         request: Request,
-        data: URLEncodedBody[Todo],
+        data: Annotated[TodoWrite, Body(media_type=RequestEncodingType.URL_ENCODED)],
         todo_repository: NamedDependency[TodoRepository],
         list_repository: NamedDependency[ListRepository],
     ) -> Redirect:
-        nulist = await list_repository.add(List())
-        todo = Todo(text=data.text, todo_list=nulist)
-        await todo_repository.add(todo, auto_commit=True)
-        return Redirect(request.url_for("lists", list_id=nulist.id))
+        if not (errors := data.validate()):
+            nulist = await list_repository.add(List())
+            await todo_repository.add(
+                Todo(text=data.cleaned_text, list_id=nulist.id), auto_commit=True
+            )
+            return Redirect(request.url_for("lists", list_id=nulist.id))
+        request.session["flash"] = {"errors": errors}
+        return Redirect(request.url_for("index"))

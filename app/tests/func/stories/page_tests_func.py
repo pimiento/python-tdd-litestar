@@ -1052,6 +1052,33 @@ _NEGATIVE_ELEMENT_ID_PATTERN = re.compile(
 )
 _WITH_TAG_PATTERN = re.compile(r"""^с\s+тэгом\s+(['"]?)([^'"]+?)\1\s*$""")
 _WITH_TEXT_PATTERN = re.compile(r"^с\s+текстом\b(.*)$", re.IGNORECASE)
+_WITH_CLASS_PATTERN = re.compile(
+    r"""^с\s+class\s*=\s*(['"]?)([^'"]+?)\1\s*$""", re.IGNORECASE
+)
+_WITH_ID_PATTERN = re.compile(
+    r"""^с\s+id\s*=\s*(['"]?)([^'"]+?)\1\s*$""", re.IGNORECASE
+)
+_WITH_NAME_PATTERN = re.compile(
+    r"""^с\s+name\s*=\s*(['"]?)([^'"]+?)\1\s*$""", re.IGNORECASE
+)
+
+
+def _parse_with_class(rule: str):
+    """Если правило — 'с class=X', вернуть X, иначе None."""
+    m = _WITH_CLASS_PATTERN.match(rule)
+    return m.group(2) if m else None
+
+
+def _parse_with_id(rule: str):
+    """Если правило — 'с id=X', вернуть X, иначе None."""
+    m = _WITH_ID_PATTERN.match(rule)
+    return m.group(2) if m else None
+
+
+def _parse_with_name(rule: str):
+    """Если правило — 'с name=X', вернуть X, иначе None."""
+    m = _WITH_NAME_PATTERN.match(rule)
+    return m.group(2) if m else None
 
 
 def _parse_negative_tag(rule: str):
@@ -1433,6 +1460,24 @@ def page_checker(
         if not rule:
             continue
 
+        # 0.1) уточняющий локатор внутри уже найденного контейнера:
+        #      'с class=error_flash_message' / 'с id=foo'
+        with_id = _parse_with_id(rule)
+        with_name = _parse_with_name(rule)
+        with_class = _parse_with_class(rule)
+        if any([with_class, with_id, with_name]):
+            require = not (has_negative_text and elements is not None)
+            by, value = (
+                (By.ID, with_id)
+                if with_id
+                else (By.NAME, with_name) if with_name else (By.CLASS_NAME, with_class)
+            )
+            elements = _find_all_in(
+                waiter, parents=elements, by=by, value=value, require=require
+            )
+            last_locator_desc = rule
+            continue
+
         # 0) продолжение команды-цепочки: 'с тэгом ...' / 'с текстом ...'
         if chain is not None:
             tag = _parse_with_tag(rule)
@@ -1561,7 +1606,30 @@ def page_checker(
             last_locator_desc = None
             continue
 
-        # 3) команда проверки
+        # 3.0) '<user> видит/видет текст ...' — видимый текст в сессии user
+        m_user = re.match(
+            r"^(\S+)\s+вид(?:и|е)т(?:\s+текст)?\b(.*)$",
+            rule,
+            re.IGNORECASE,
+        )
+        if m_user:
+            user_name = m_user.group(1)
+            expected = _extract_text(m_user.group(2).strip())
+            user_session = users[user_name]
+
+            # ВАЖНО: поиск и проверка идут в браузере/ожидании пользователя,
+            # а не в общем browser/waiter текущей сессии.
+            _check_visible_text(
+                user_session.waiter,
+                elements,
+                user_session.browser,
+                expected,
+            )
+            elements = None
+            attr_name = None
+            last_locator_desc = None
+            continue
+        # 3.1) команда проверки
         m = re.match(
             r"^(?:я\s+)?(есть|вижу)(?:\s+текст)?\b(.*)$",
             rule,

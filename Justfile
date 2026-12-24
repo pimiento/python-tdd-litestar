@@ -48,13 +48,18 @@ test-run port=port wait="1": reset-test reset-func-test css && (css "minify")
       main:app > /dev/null &
     @just sleep {{ port }} {{ wait }}
 
-[arg("port", pattern='\d+', help="номер IP-порта")]
-[arg("app_env", pattern='\w+', help="значение APP_ENV")]
 debug port=port app_env="prod":
     @echo "LiteStar сервер запускается {{ PYTHONPATH }} (APP_ENV={{ app_env }} DEBUG_FLAG=true)"
-    # Запускаем сервер на переднем плане. trap перехватывает SIGINT и SIGTERM.
-    @trap 'echo "Останавливаем сервер..."; just stop {{ port }}; exit 0' INT TERM; \
-    APP_ENV={{ app_env }} DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL=INFO GRANIAN_RELOAD=true GRANIAN_PORT={{port}} {{granian}} --host 127.0.0.1 --interface asgi --no-ws --log-level=debug --access-log --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' main:app
+    @echo "Запускаем слежение за стилями..."
+    @{{uvr}} tailwindcss -i {{css_src}} -o {{css_out}} --watch & \
+    CSS_PID=$$!; \
+    trap 'echo "Останавливаем сервер..."; kill $$CSS_PID 2>/dev/null || true; just stop {{ port }}; exit 0' INT TERM EXIT; \
+    APP_ENV={{ app_env }} DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL=INFO \
+    GRANIAN_RELOAD=true GRANIAN_PORT={{port}} \
+    {{granian}} --host 127.0.0.1 --interface asgi --no-ws \
+        --log-level=debug --access-log \
+        --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' \
+        main:app
 
 alias d := debug
 

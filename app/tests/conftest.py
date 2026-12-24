@@ -134,6 +134,14 @@ def static():
     return sttc
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_bdd_apply_tag(tag: str, function):
+    if tag == "TODO":
+        pytest.mark.skip(reason="Не реализовано")(function)
+        return True  # говорим pytest-bdd: обработано, дефолт не нужен
+    return None  # fallback: тег станет обычным маркером
+
+
 @pytest.fixture(scope="function")
 async def home_page_soup(home_page_html) -> BeautifulSoup:
     return BeautifulSoup(home_page_html, "html.parser")

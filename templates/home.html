@@ -1,7 +1,0 @@
-{% extends "base.html" %}
-{%block content %}
-<form method="POST" action="{{ post_url }}">
-    <input name="item_text" id="id_new_item" placeholder="Enter a to-do item" />
-    <input type="hidden" name="token_key" value="{{ csrf_token }}">
-</form>
-{% endblock %}

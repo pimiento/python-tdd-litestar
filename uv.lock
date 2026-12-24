@@ -128,6 +128,15 @@ wheels = [
 ]
 
 [[package]]
+name = "babel"
+version = "2.19.0"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/32/44/744169ce3677a541439bc9506ef08bd85674e9d6e3895ebe5a87ff65fb7a/babel-2.19.0.tar.gz", hash = "sha256:fddd2cbbbac7c299af3c2880be23609c331bd94f0912baca6cb0abfe054dfc27" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl", hash = "sha256:6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b" },
+]
+
+[[package]]
 name = "beautifulsoup4"
 version = "4.15.0"
 source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
@@ -1683,6 +1692,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "aiosqlite" },
+    { name = "babel" },
     { name = "beautifulsoup4" },
     { name = "faker" },
     { name = "granian", extra = ["pname", "reload"] },
@@ -1721,6 +1731,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
+    { name = "babel", specifier = ">=2.19.0" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
     { name = "faker", specifier = ">=40.0.0" },
     { name = "granian", extras = ["pname", "reload"], specifier = ">=2.8.8" },

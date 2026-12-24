@@ -42,9 +42,14 @@ markers = [
   "smoke: subset of tests",
   "func: acceptanse (outside) tests",
   "unit: unit (inside) tests",
-  "db: test DB usage",
-  "exception: check for expected exceptions"
-]
+  "db: тестируем обращения к БД",
+  "TODO: в процессе реализации, пропускаются",
+  "exception: check for expected exceptions",
+  "home_page: тесты для главной страницы /",
+  "health_page: тесты для страницы /health/",
+  "lists_page: тесты для страницы списков /lists/*",
+  "layout_and_styling: тесты на CSS и мета-атрибуты",
+  "input_validation: тесты на валидацию входных данных",]
 testpaths = ["app/tests/unit", "app/tests/func"]
 python_files = ["*_func.py", "*_unit.py"]
 python_classes = ["Test*"]
@@ -63,6 +68,7 @@ disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 [dependency-groups]
 dev = [
   "aiosqlite>=0.22.1",
+  "babel>=2.19.0",
   "beautifulsoup4>=4.15.0",
   "faker>=40.0.0",
   "granian[pname,reload]>=2.8.8",

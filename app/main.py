@@ -9,6 +9,7 @@ from litestar import Litestar, MediaType, get
 from litestar.config.csrf import CSRFConfig
 from litestar.di import Provide
 from litestar.logging import LoggingConfig
+from litestar.middleware.session.client_side import CookieBackendConfig
 from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.response import Redirect
 from litestar.static_files import create_static_files_router
@@ -81,7 +82,6 @@ def create_app(db_session_provider=None) -> Litestar:
             },
         },
     )
-
     csrf_config = CSRFConfig(secret=CSRF_SECRET)
 
     def configure_jinja_engine(jinja_engine: JinjaTemplateEngine) -> None:
@@ -102,6 +102,7 @@ def create_app(db_session_provider=None) -> Litestar:
         engine=template_engine,
         engine_callback=configure_jinja_engine,
     )
+    session_config = CookieBackendConfig(secret=os.environ["SESSION_SECRET"].encode())
     app_kwargs: dict = dict(
         route_handlers=[
             IndexController,
@@ -110,6 +111,7 @@ def create_app(db_session_provider=None) -> Litestar:
             favicon,
             create_static_files_router(path="/static", directories=[STATIC_DIR]),
         ],
+        middleware=[session_config.middleware],
         csrf_config=csrf_config,
         logging_config=logging_config,
         template_config=template_config,

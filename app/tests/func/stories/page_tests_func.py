@@ -13,6 +13,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from splinter.driver import DriverAPI
+from tests.conftest import _bdd_step_prefix, _gettext_for
 
 scenarios("../")
 
@@ -81,7 +82,7 @@ class Users:
             return self._sessions[name]
         except KeyError:
             raise AssertionError(
-                f"Пользователь {name!r} ещё не заходил ни на одну страницу"
+                f"{_bdd_step_prefix()}Пользователь {name!r} ещё не заходил ни на одну страницу"
             ) from None
 
     def reset_current(self) -> None:
@@ -154,7 +155,7 @@ def check_favicon_url(browser: DriverAPI):
     resp = httpx.get(favicon_url, follow_redirects=True, timeout=5)
     if resp.status_code >= 400:
         raise AssertionError(
-            f"Favicon недоступен: {favicon_url} вернул {resp.status_code}"
+            f"{_bdd_step_prefix()}Favicon недоступен: {favicon_url} вернул {resp.status_code}"
         )
 
 
@@ -169,7 +170,9 @@ def _parse_params_list(raw: str) -> dict[str, str]:
         if not part:
             continue
         if "=" not in part:
-            raise AssertionError(f"Параметр {part!r} должен иметь вид key=value")
+            raise AssertionError(
+                f"{_bdd_step_prefix()}Параметр {part!r} должен иметь вид key=value"
+            )
         k, v = part.split("=", 1)
         k = k.strip()
         v = v.strip()
@@ -259,6 +262,9 @@ def get_page_w_params(
 
 
 @given(parsers.parse("пользователь {user} заходит на страницу {page_name}"))
+@given(parsers.parse("{user} заходит на страницу {page_name}"))
+@when(parsers.parse("пользователь {user} заходит на страницу {page_name}"))
+@when(parsers.parse("{user} заходит на страницу {page_name}"))
 def user_visits_page(
     users: Users, url_for: Callable[[str], str], user: str, page_name: str
 ):
@@ -273,6 +279,24 @@ def user_visits_page(
 @given(
     parsers.parse(
         "пользователь {user} заходит на страницу {page_name} "
+        "с параметром {param_name}={param_value}"
+    ),
+)
+@given(
+    parsers.parse(
+        "{user} заходит на страницу {page_name} "
+        "с параметром {param_name}={param_value}"
+    ),
+)
+@when(
+    parsers.parse(
+        "пользователь {user} заходит на страницу {page_name} "
+        "с параметром {param_name}={param_value}"
+    ),
+)
+@when(
+    parsers.parse(
+        "{user} заходит на страницу {page_name} "
         "с параметром {param_name}={param_value}"
     ),
 )
@@ -313,6 +337,28 @@ def user_visits_page_w_params(
 # ============================================================
 #                        ШАГИ: WHEN
 # ============================================================
+
+
+def _click(waiter: WebDriverWait, elem_id: str) -> None:
+    """Кликает по элементу с id=elem_id и ждёт завершения навигации/обновления."""
+    element = waiter.until(EC.element_to_be_clickable((By.ID, elem_id)))
+    element.click()
+    # делаем timeout чтобы изменения успели примениться
+    # TODO: улучшить для HTMX
+    _wait_until_detached(waiter, element)
+
+
+@when(parsers.parse("я кликаю на элемент с id={elem_id}"))
+@given(parsers.parse("я кликаю на элемент с id={elem_id}"))
+def click_element_by_id(browser: DriverAPI, waiter: WebDriverWait, elem_id: str):
+    _click(waiter, elem_id)
+
+
+@when(parsers.parse("{user} кликает на элемент с id={elem_id}"))
+@given(parsers.parse("{user} кликает на элемент с id={elem_id}"))
+def user_clicks_element_by_id(users: Users, user: str, elem_id: str):
+    session = users.get(user)
+    _click(session.waiter, elem_id)
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
@@ -369,12 +415,16 @@ def _set_window_size(browser, hor: int, vert: int) -> None:
 
 @when(parsers.parse("я устанавливаю размер экрана {hor}x{vert}"))
 @given(parsers.parse("я устанавливаю размер экрана {hor}x{vert}"))
+@when(parsers.parse("я устанавливаю размер экрана {hor}×{vert}"))
+@given(parsers.parse("я устанавливаю размер экрана {hor}×{vert}"))
 def set_browser_size(users: Users, hor: int, vert: int):
     _set_window_size(users.current.browser, hor, vert)
 
 
 @when(parsers.parse("{user} устанавливает размер экрана {hor}x{vert}"))
 @given(parsers.parse("{user} устанавливает размер экрана {hor}x{vert}"))
+@when(parsers.parse("{user} устанавливает размер экрана {hor}×{vert}"))
+@given(parsers.parse("{user} устанавливает размер экрана {hor}×{vert}"))
 def user_set_browser_size(users: Users, user: str, hor: int, vert: int):
     session = users.get(user)
     _set_window_size(session.browser, hor, vert)
@@ -445,7 +495,9 @@ def _parse_placeholder_call(body: str):
     body = body.strip()
     m = re.match(r"^([\w-]+)\s*(?:\((.*)\))?$", body)
     if not m:
-        raise AssertionError(f"Не удалось разобрать плейсхолдер {{{{{body}}}}}")
+        raise AssertionError(
+            f"{_bdd_step_prefix()}Не удалось разобрать плейсхолдер {{{{{body}}}}}"
+        )
     name = m.group(1)
     args_raw = m.group(2)
     args: list[str] = []
@@ -457,7 +509,7 @@ def _parse_placeholder_call(body: str):
             for part in parts:
                 if "=" not in part:
                     raise AssertionError(
-                        f"Аргумент {part!r} в {{{{{body}}}}} должен иметь вид key=value"
+                        f"{_bdd_step_prefix()}Аргумент {part!r} в {{{{{body}}}}} должен иметь вид key=value"
                     )
                 k, v = part.split("=", 1)
                 k = k.strip()
@@ -480,7 +532,17 @@ def _resolve_placeholders(text: str, callables: dict[str, Callable[..., str]]) -
 
     - 'index' / 'index(q=hello)' → url_for('index', q='hello')
     - 'static' / 'static(site.css)' → static('site.css')
+    - 'gettext_ru(Создать новый список To-Do)' → перевод на ru
+    - 'gettext_en(...)' → перевод на en
     """
+
+    builtins = {
+        "gettext_ru": _gettext_for("ru"),
+        "gettext_en": _gettext_for("en"),
+    }
+
+    for key, value in builtins.items():
+        callables.setdefault(key, value)
 
     def _sub(m: re.Match) -> str:
         name, args, kwargs = _parse_placeholder_call(m.group(1))
@@ -500,6 +562,7 @@ _COORD = r"(?:центр|-?\d+)"
 _POS_X_RE = re.compile(rf"по-x\s+({_COORD})(?:\s*±\s*(\d+))?")
 _POS_Y_RE = re.compile(rf"по-y\s+({_COORD})(?:\s*±\s*(\d+))?")
 _POS_PAIR_RE = re.compile(rf"\(\s*({_COORD})\s*,\s*({_COORD})\s*\)(?:\s*±\s*(\d+))?")
+
 
 DEFAULT_TOLERANCE = 0
 
@@ -535,11 +598,34 @@ def _parse_position_spec(rest: str):
 
     if x is None and y is None:
         raise AssertionError(
-            f"Не удалось разобрать ожидаемое положение из {rest!r}. "
+            f"{_bdd_step_prefix()}Не удалось разобрать ожидаемое положение из {rest!r}. "
             f"Ожидается 'по-x N±d', 'по-y N±d', '(N, M)±d' "
             f"или 'центр' вместо N/M."
         )
     return x, dx, y, dy
+
+
+def _resolve_axis(value, tolerance, *, elem_pos, doc_size, viewport_center):
+    """Возвращает (expected_abs, diff, описание) для одной оси.
+
+    value:
+      - 'центр'  → центр элемента vs центр вьюпорта;
+      - >= 0     → от левого/верхнего края документа;
+      - < 0      → от правого/нижнего края документа (doc_size + value).
+    """
+    if value == "центр":
+        diff = elem_pos - viewport_center
+        return viewport_center, diff, f"центр вьюпорта {viewport_center}±{tolerance}"
+
+    if value >= 0:
+        return value, elem_pos - value, f"{value}±{tolerance}"
+
+    expected = doc_size + value  # напр. doc=1000, value=-20 → 980
+    return (
+        expected,
+        elem_pos - expected,
+        (f"{value} (от правого/нижнего края, т.е. {expected})±{tolerance}"),
+    )
 
 
 @then(parsers.parse("расположение элемента с id={elem_id} {rest}"))
@@ -558,59 +644,75 @@ def check_element_position(
         по-x центр±10 по-y центр±10
         (512, 100)±10
         (центр, центр)±10
+        (512, 100)±10            # пара без префикса
+        по-x (512, 100)±10       # пара с префиксом
 
-    Число — левый верхний угол элемента (element.rect).
+    Отрицательные значения:
+        x < 0  — от правого края документа;
+        y < 0  — от нижнего края документа.
+        Напр. по-x -20±10 означает «20 px от правого края»,
+        по-y -10±5 — «10 px от нижнего края».
+
+    Число (неотрицательное) — левый верхний угол элемента (element.rect)
+    в координатах документа.
     'центр' — центр элемента должен совпадать с центром вьюпорта
     (window.innerWidth/2, window.innerHeight/2). ±d необязательна.
     """
     x, dx, y, dy = _parse_position_spec(rest)
 
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
-    rect = element.rect  # x, y, width, height
+    rect = element.rect  # x, y, width, height (в координатах документа)
 
-    # Центр элемента в координатах документа (rect уже с учётом прокрутки).
     elem_cx = rect["x"] + rect["width"] / 2
     elem_cy = rect["y"] + rect["height"] / 2
 
-    # Центр вьюпорта — через JS, т.к. rect в координатах документа.
     vp_w, vp_h = browser.driver.execute_script(
         "return [window.innerWidth, window.innerHeight];"
     )
     vp_cx, vp_cy = vp_w / 2, vp_h / 2
 
+    doc_w, doc_h = browser.driver.execute_script(
+        "return [document.documentElement.scrollWidth, "
+        "document.documentElement.scrollHeight];"
+    )
+
     errors = []
 
     if x is not None:
-        if x == "центр":
-            diff = elem_cx - vp_cx
-            if abs(diff) > dx:
-                errors.append(
-                    f"по-x центр: ожидался центр вьюпорта {vp_cx}±{dx}, "
-                    f"центр элемента {elem_cx} (отклонение {diff:+.1f})"
-                )
-        else:
-            diff = rect["x"] - x
-            if abs(diff) > dx:
-                errors.append(f"по-x: ожидалось {x}±{dx}, получено {rect['x']}")
+        elem_pos = elem_cx if x == "центр" else rect["x"]
+        _exp, diff, desc = _resolve_axis(
+            x,
+            dx,
+            elem_pos=elem_pos,
+            doc_size=doc_w,
+            viewport_center=vp_cx,
+        )
+        if abs(diff) > dx:
+            errors.append(
+                f"по-x: ожидалось {desc}, получено {elem_pos} "
+                f"(отклонение {diff:+.1f})"
+            )
 
     if y is not None:
-        if y == "центр":
-            diff = elem_cy - vp_cy
-            if abs(diff) > dy:
-                errors.append(
-                    f"по-y центр: ожидался центр вьюпорта {vp_cy}±{dy}, "
-                    f"центр элемента {elem_cy} (отклонение {diff:+.1f})"
-                )
-        else:
-            diff = rect["y"] - y
-            if abs(diff) > dy:
-                errors.append(f"по-y: ожидалось {y}±{dy}, получено {rect['y']}")
+        elem_pos = elem_cy if y == "центр" else rect["y"]
+        _exp, diff, desc = _resolve_axis(
+            y,
+            dy,
+            elem_pos=elem_pos,
+            doc_size=doc_h,
+            viewport_center=vp_cy,
+        )
+        if abs(diff) > dy:
+            errors.append(
+                f"по-y: ожидалось {desc}, получено {elem_pos} "
+                f"(отклонение {diff:+.1f})"
+            )
 
     if errors:
         raise AssertionError(
-            f"Элемент id={elem_id!r} расположен не в ожидаемом месте: "
+            f"{_bdd_step_prefix()}Элемент id={elem_id!r} расположен не в ожидаемом месте: "
             + "; ".join(errors)
-            + f". rect={rect}, viewport={vp_w}x{vp_h}"
+            + f". rect={rect}, viewport={vp_w}x{vp_h}, doc={doc_w}x{doc_h}"
         )
 
 
@@ -621,7 +723,7 @@ def check_url_matches(users: Users, pattern: str):
     url = users.current.browser.url
     if re.search(regex, url) is None:
         raise AssertionError(
-            f"Адрес {url!r} не соответствует регулярному выражению {regex!r}"
+            f"{_bdd_step_prefix()}Адрес {url!r} не соответствует регулярному выражению {regex!r}"
         )
 
 
@@ -632,13 +734,37 @@ def check_urls_differ(users: Users, user_a: str, user_b: str):
     url_b = users[user_b].browser.url
     if url_a == url_b:
         raise AssertionError(
-            f"Ожидались разные адреса, но у {user_a} и {user_b} — {url_a!r}"
+            f"{_bdd_step_prefix()}Ожидались разные адреса, но у {user_a} и {user_b} — {url_a!r}"
         )
 
 
 # ============================================================
 #                      ВСПОМОГАТЕЛЬНОЕ
 # ============================================================
+
+
+def _find_by_locators(
+    waiter: WebDriverWait,
+    locators: list[tuple[str, str]],
+    *,
+    require: bool = True,
+):
+    """Ищет элементы по цепочке локаторов в ОДНОЙ сессии.
+
+    locators — список (by, value) от внешнего контейнера к внутреннему.
+    Если locators пуст — возвращает None (вся страница).
+    require=False — не ждёт появления (для отрицательных проверок).
+    """
+    if not locators:
+        return None
+    parents = None
+    for i, (by, value) in enumerate(locators):
+        parents = _find_all_in(waiter, parents, by, value, require=require)
+        if not parents:
+            # Для require=True _find_all_in уже бросит TimeoutException,
+            # сюда попадём только при require=False.
+            return []
+    return parents
 
 
 def _find_quoted(text: str):
@@ -791,7 +917,7 @@ def _check_attribute_equals(
     elements = _as_list(elements)
     if elements is None:
         raise AssertionError(
-            f"Атрибут {attr_name!r} нельзя проверять без элемента-контейнера"
+            f"{_bdd_step_prefix()}Атрибут {attr_name!r} нельзя проверять без элемента-контейнера"
         )
 
     def _any_ok(driver) -> bool:
@@ -815,7 +941,7 @@ def _check_attribute_equals(
             samples.append(html[:300])
 
         raise AssertionError(
-            f"Не совпало значение атрибута {attr_name!r} для {where}.\n"
+            f"{_bdd_step_prefix()}Не совпало значение атрибута {attr_name!r} для {where}.\n"
             f"  Ожидалось: {expected!r}\n"
             f"  Получено:   {actual!r}\n"
             f"  Элементы:\n" + "\n".join(f"    - {s}" for s in samples)
@@ -940,7 +1066,8 @@ def _check_element_visible(waiter: WebDriverWait, by, value) -> None:
         waiter.until(_visible)
     except TimeoutException:
         raise AssertionError(
-            f"Ожидался видимый элемент {by}={value!r}, но он не найден " f"или скрыт."
+            f"{_bdd_step_prefix()}Ожидался видимый элемент {by}={value!r}, но он не найден "
+            f"или скрыт."
         ) from None
 
 
@@ -974,7 +1101,8 @@ def _check_element_not_visible(waiter: WebDriverWait, by, value) -> None:
         waiter.until(_not_visible)
     except TimeoutException:
         raise AssertionError(
-            f"Ожидалось, что элемент {by}={value!r} не виден, " f"но он отображается."
+            f"{_bdd_step_prefix()}Ожидалось, что элемент {by}={value!r} не виден, "
+            f"но он отображается."
         ) from None
 
 
@@ -1248,7 +1376,13 @@ def _check_visible_text(
                     continue
             return False
 
-        waiter.until(_visible_somewhere)
+        try:
+            waiter.until(_visible_somewhere)
+        except TimeoutException:
+            raise AssertionError(
+                f"{_bdd_step_prefix()}Ожидался видимый текст {expected!r} на странице, "
+                f"но он не найден ни в одном видимом элементе."
+            ) from None
         return
 
     def _any_visible(d):
@@ -1266,7 +1400,28 @@ def _check_visible_text(
                 continue
         return False
 
-    waiter.until(_any_visible)
+    try:
+        waiter.until(_any_visible)
+    except TimeoutException:
+        samples = []
+        for el in elements:
+            try:
+                samples.append(
+                    {
+                        "tag": el.tag_name,
+                        "displayed": el.is_displayed(),
+                        "text": el.text,
+                        "html": (el.get_attribute("outerHTML") or "")[:300],
+                    }
+                )
+            except Exception:
+                samples.append({"tag": "<недоступен>"})
+
+        raise AssertionError(
+            f"{_bdd_step_prefix()}Ожидался видимый текст {expected!r}, но он не найден.\n"
+            f"  Элементов в контейнере: {len(elements)}\n"
+            f"  Фактические элементы:\n" + "\n".join(f"    - {s}" for s in samples)
+        ) from None
 
 
 def _check_source_text(browser: DriverAPI, elements, expected: str):
@@ -1281,7 +1436,7 @@ def _check_source_text(browser: DriverAPI, elements, expected: str):
         html = browser.driver.page_source or ""
         if expected not in html:
             raise AssertionError(
-                f"Текст {expected!r} не найден в page_source. "
+                f"{_bdd_step_prefix()}Текст {expected!r} не найден в page_source. "
                 f"Фрагмент: {html[:500]!r}"
             )
         return
@@ -1291,16 +1446,32 @@ def _check_source_text(browser: DriverAPI, elements, expected: str):
         if expected in html:
             return
 
-    sample = ""
-    if elements:
-        sample_lst = []
-        for i in range(len(elements)):
-            N: int = 500
-            sample_lst.append((elements[i].get_attribute("outerHTML") or "")[:N])
-        sample = "\n".join(sample_lst)
+    # Не нашли — собираем диагностику: что реально есть в элементах
+    texts = []
+    samples = []
+    for el in elements:
+        try:
+            texts.append(
+                {
+                    "tag": el.tag_name,
+                    "text": (
+                        el.get_attribute("textContent")
+                        if el.tag_name.lower() == "title"
+                        else el.text
+                    ),
+                }
+            )
+        except Exception:
+            texts.append({"tag": "<недоступен>", "text": None})
+        try:
+            samples.append((el.get_attribute("outerHTML") or "")[:500])
+        except Exception:
+            samples.append("<недоступен>")
+
     raise AssertionError(
-        f"Текст {expected!r} не найден ни в одном из {len(elements)} элементов. "
-        f"Элементы: {sample!r}"
+        f"{_bdd_step_prefix()}Текст {expected!r} не найден ни в одном из {len(elements)} элементов.\n"
+        f"  Фактические тексты: {texts!r}\n"
+        f"  HTML-фрагменты:\n" + "\n".join(f"    - {s}" for s in samples)
     )
 
 
@@ -1315,16 +1486,33 @@ def _check_no_text(browser: DriverAPI, elements, expected: str):
     if not elements:
         html = browser.driver.page_source or ""
         if expected in html:
+            # Диагностика: покажем, в каком месте page_source встретился текст
+            idx = html.find(expected)
+            fragment = html[max(0, idx - 200) : idx + len(expected) + 200]
             raise AssertionError(
-                f"На странице не должно быть текста {expected!r}, но он найден."
+                f"{_bdd_step_prefix()}На странице не должно быть текста {expected!r}, но он найден.\n"
+                f"  Фрагмент page_source: {fragment!r}"
             )
         return
 
     for el in elements:
         html = el.get_attribute("outerHTML") or ""
         if expected in html:
+            # Диагностика: покажем, в каком элементе и фрагмент
+            try:
+                text = (
+                    el.get_attribute("textContent")
+                    if el.tag_name.lower() == "title"
+                    else el.text
+                )
+            except Exception:
+                text = None
+            idx = html.find(expected)
+            fragment = html[max(0, idx - 200) : idx + len(expected) + 200]
             raise AssertionError(
-                f"Текст {expected!r} не должен встречаться, но найден."
+                f"{_bdd_step_prefix()}Текст {expected!r} не должен встречаться, но найден.\n"
+                f"  Элемент: tag={el.tag_name!r}, text={text!r}\n"
+                f"  Фрагмент outerHTML: {fragment!r}"
             )
 
 
@@ -1334,7 +1522,7 @@ def _assert_absent(waiter: WebDriverWait, by, value, describe: str) -> None:
         waiter.until(lambda d: not d.find_elements(by, value))
     except TimeoutException:
         raise AssertionError(
-            f"Ожидалось отсутствие {describe}, но элемент найден."
+            f"{_bdd_step_prefix()}Ожидалось отсутствие {describe}, но элемент найден."
         ) from None
 
 
@@ -1363,7 +1551,7 @@ def _assert_no_element_with_text(
         waiter.until(_absent)
     except TimeoutException:
         raise AssertionError(
-            f"Ожидалось отсутствие элемента {where} с текстом {expected!r}, "
+            f"{_bdd_step_prefix()}Ожидалось отсутствие элемента {where} с текстом {expected!r}, "
             f"но он найден."
         ) from None
 
@@ -1376,7 +1564,9 @@ def _check_attribute(waiter: WebDriverWait, elements, attr_name: str, expected: 
     """
     elements = _as_list(elements)
     if elements is None:
-        raise AssertionError("Атрибут нельзя проверять без элемента-контейнера")
+        raise AssertionError(
+            f"{_bdd_step_prefix()}Атрибут нельзя проверять без элемента-контейнера"
+        )
 
     def _any_attr_ok(d):
         for el in elements:
@@ -1417,6 +1607,10 @@ def page_checker(
         есть элемент с id=id_list_table → в тэге tr →
             есть текст "1: Buy peacock feathers" без кавычек
 
+        в тэге h1 → Alice видит текст "Start a new To-Do list" без кавычек
+
+        в тэге h1 → я вижу текст "Контакты" без кавычек
+
     Отрицательные правила:
 
         нет тэга table
@@ -1439,7 +1633,9 @@ def page_checker(
     browser = session.browser
     waiter = session.waiter
 
-    elements = None  # накопленный список контейнеров (None = вся страница)
+    # Накапливаем цепочку локаторов, а не WebElement'ы:
+    # элементы ищем в той сессии, в которой выполняется проверка.
+    locators: list[tuple[str, str]] = []
     attr_name = None  # целевой атрибут (если задан)
     chain = None  # активная команда-цепочка
     last_locator_desc: str | None = None  # исходное правило-локатор для диагностики
@@ -1455,6 +1651,29 @@ def page_checker(
 
     rules = _resolve_placeholders(rules, {"url_for": url_for, "static": static})
 
+    def _find_by_locators(
+        target_waiter: WebDriverWait,
+        locs: list[tuple[str, str]],
+        *,
+        require: bool = True,
+    ):
+        """Ищет элементы по цепочке локаторов в ОДНОЙ сессии.
+
+        locs — список (by, value) от внешнего контейнера к внутреннему.
+        Если locs пуст — возвращает None (вся страница).
+        require=False — не ждёт появления (для отрицательных проверок).
+        """
+        if not locs:
+            return None
+        parents = None
+        for by, value in locs:
+            parents = _find_all_in(target_waiter, parents, by, value, require=require)
+            if not parents:
+                # Для require=True _find_all_in уже бросит TimeoutException,
+                # сюда попадём только при require=False.
+                return []
+        return parents
+
     for raw_rule in rules.split("→"):
         rule = raw_rule.strip()
         if not rule:
@@ -1466,15 +1685,12 @@ def page_checker(
         with_name = _parse_with_name(rule)
         with_class = _parse_with_class(rule)
         if any([with_class, with_id, with_name]):
-            require = not (has_negative_text and elements is not None)
             by, value = (
                 (By.ID, with_id)
                 if with_id
                 else (By.NAME, with_name) if with_name else (By.CLASS_NAME, with_class)
             )
-            elements = _find_all_in(
-                waiter, parents=elements, by=by, value=value, require=require
-            )
+            locators.append((by, value))
             last_locator_desc = rule
             continue
 
@@ -1490,7 +1706,7 @@ def page_checker(
                     waiter, chain["by"], chain["value"], chain["tag"], text
                 )
                 chain = None
-                elements = None
+                locators = []
                 last_locator_desc = None
                 continue
             _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])
@@ -1505,7 +1721,6 @@ def page_checker(
                 "describe": f"элемента {negative_id!r}",
                 "tag": None,
             }
-            elements = []
             last_locator_desc = rule
             continue
 
@@ -1526,41 +1741,36 @@ def page_checker(
         if negative_existence is not None:
             by, value = negative_existence
             _assert_absent(waiter, by, value, f"элемента {value!r}")
-            elements = []
             last_locator_desc = rule
             continue
 
         # 0.8) локатор по атрибуту: 'в meta-элементе rel=canonical'
         attr_locator = _parse_attr_locator(rule)
         if attr_locator is not None:
-            by, value = attr_locator
-            elements = _find_all_in(waiter, elements, by, value)
+            locators.append(attr_locator)
             last_locator_desc = rule
             continue
 
-        # 1) локатор — ищем ВСЕ совпадения
+        # 1) локатор — добавляем в цепочку
         locator = _parse_locator(rule)
         if locator is not None:
-            by, value = locator
-            require = not (has_negative_text and elements is not None)
-            elements = _find_all_in(waiter, elements, by, value, require=require)
+            locators.append(locator)
             last_locator_desc = rule
             continue
 
-        # 1.5) проверка наличия элемента — тоже ищем все
+        # 1.5) проверка наличия элемента — тоже добавляем в цепочку
         existence = _parse_existence(rule)
         if existence is not None:
-            by, value = existence
-            elements = _find_all_in(waiter, elements, by, value)
+            locators.append(existence)
             last_locator_desc = rule
             continue
 
-        # 1.6) 'вижу элемент ...' / 'вижу тэг ...' — проверка видимости
+        # 1.6) 'вижу элемент ...' / 'вижу тэг ...' — проверка видимости в текущей сессии
         visible_element = _parse_visible_element(rule)
         if visible_element is not None:
             by, value = visible_element
             _check_element_visible(waiter, by, value)
-            elements = None
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
@@ -1570,7 +1780,7 @@ def page_checker(
         if not_visible_element is not None:
             by, value = not_visible_element
             _check_element_not_visible(waiter, by, value)
-            elements = None
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
@@ -1584,8 +1794,9 @@ def page_checker(
         # 2.5) отрицание текста: 'нет текста ...'
         negative_text = _parse_negative_text(rule)
         if negative_text is not None:
-            _check_no_text(browser, elements, negative_text)
-            elements = None
+            cur_elements = _find_by_locators(waiter, locators, require=False)
+            _check_no_text(browser, cur_elements, negative_text)
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
@@ -1594,19 +1805,20 @@ def page_checker(
         attr_value = _parse_attr_value(rule)
         if attr_value is not None:
             attr_name, expected = attr_value
+            cur_elements = _find_by_locators(waiter, locators)
             _check_attribute_equals(
                 waiter,
-                elements,
+                cur_elements,
                 attr_name,
                 expected,
                 locator_desc=last_locator_desc,
             )
-            elements = None
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
 
-        # 3.0) '<user> видит/видет текст ...' — видимый текст в сессии user
+        # 3.0) '<user> видит/видит текст ...' — видимый текст в сессии user
         m_user = re.match(
             r"^(\S+)\s+вид(?:и|е)т(?:\s+текст)?\b(.*)$",
             rule,
@@ -1617,19 +1829,21 @@ def page_checker(
             expected = _extract_text(m_user.group(2).strip())
             user_session = users[user_name]
 
-            # ВАЖНО: поиск и проверка идут в браузере/ожидании пользователя,
-            # а не в общем browser/waiter текущей сессии.
+            # Ищем элементы в сессии пользователя, а не в текущей.
+            user_elements = _find_by_locators(user_session.waiter, locators)
+
             _check_visible_text(
                 user_session.waiter,
-                elements,
+                user_elements,
                 user_session.browser,
                 expected,
             )
-            elements = None
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
-        # 3.1) команда проверки
+
+        # 3.1) команда проверки (в текущей сессии)
         m = re.match(
             r"^(?:я\s+)?(есть|вижу)(?:\s+текст)?\b(.*)$",
             rule,
@@ -1638,24 +1852,25 @@ def page_checker(
         if m:
             command = m.group(1).lower()
             expected = _extract_text(m.group(2).strip())
+            cur_elements = _find_by_locators(waiter, locators)
 
             if attr_name is not None:
-                if elements is None:
+                if cur_elements is None:
                     raise AssertionError(
-                        f"Правило 'атрибут {attr_name}' указано без элемента-контейнера"
+                        f"{_bdd_step_prefix()}Правило 'атрибут {attr_name}' указано без элемента-контейнера"
                     )
-                _check_attribute(waiter, elements, attr_name, expected)
+                _check_attribute(waiter, cur_elements, attr_name, expected)
             elif command == "вижу":
-                _check_visible_text(waiter, elements, browser, expected)
+                _check_visible_text(waiter, cur_elements, browser, expected)
             else:  # 'есть'
-                _check_source_text(browser, elements, expected)
+                _check_source_text(browser, cur_elements, expected)
 
-            elements = None
+            locators = []
             attr_name = None
             last_locator_desc = None
             continue
 
-        raise AssertionError(f"Неизвестное правило: {rule!r}")
+        raise AssertionError(f"{_bdd_step_prefix()}Неизвестное правило: {rule!r}")
 
     if chain is not None:
         _assert_absent(waiter, chain["by"], chain["value"], chain["describe"])

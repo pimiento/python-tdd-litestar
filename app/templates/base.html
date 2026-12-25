@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="{{ lang|default('ru') }}">
   <head>
-    <title>{% block title %}списки To-Do{% endblock title %}</title>
+    <title>{% block title %}{% trans %}списки To-Do{% endtrans %}{% endblock title %}</title>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Личный список дел (To-Do) !" />
-    <meta property="og:title" content="Список дел" />
-    <meta property="og:description" content="Список дел, чего бы человек хотел сделать в ближайшее время" />
+    <meta name="description" content="{% trans %}Личный список дел (To-Do){% endtrans %}!" />
+    <meta property="og:title" content="{% trans %}Список дел{% endtrans %}" />
+    <meta property="og:description" content="{% trans %}Список дел, чего бы человек хотел сделать в ближайшее время{% endtrans %}" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="{{ base_url }}" />
     <meta rel="canonical" href="{{ base_url }}" />
@@ -14,12 +14,33 @@
     <link rel="icon" type="image/svg+xml" href="{{ static('favicon.svg') }}">
   </head>
   <body class="bg-white">
-    <div class="container mx-auto px-4">
-      <div class="mx-auto max-w-4xl p-5 bg-gray-100 rounded-3xl">
-	<div class="flex flex-col items-center text-center">
-	  {% block body %}
-          {% endblock body %}
-	</div>
+
+    {# Закреплённый header: всегда сверху, z-50 — поверх контента #}
+    <header class="fixed top-0 inset-x-0 z-50 h-14 bg-gray-200 backdrop-blur border-b border-gray-300">
+      <div class="flex h-full w-full items-center justify-end px-4">
+        <div class="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-sm font-medium shadow-sm"
+          role="group" aria-label="{% trans %}Выбор языка{% endtrans %}" id="id_language_select">
+          <a href="{{ url_for('set_locale', lang='ru', next=request.url) }}"
+	    class="rounded-md px-3 py-1.5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+	    aria-current="page"
+	    id="id_language_select_ru">ru</a>
+	  <a href="{{ url_for('set_locale', lang='en', next=request.url) }}"
+	    class="rounded-md px-3 py-1.5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+	    id="id_language_select_en">en</a>
+        </div>
+      </div>
+    </header>
+
+    {# pt-14 — компенсация высоты фиксированного header (h-14) #}
+    <div class="pt-14">
+      {# container на всю ширину, серый фон, закругление только снизу #}
+      <div class="container mx-auto px-4 bg-gray-100 rounded-b-3xl pb-5">
+        <div class="mx-auto max-w-4xl p-5">
+          <div class="flex flex-col items-center text-center">
+            {% block body %}
+            {% endblock body %}
+          </div>
+        </div>
       </div>
     </div>
   </body>

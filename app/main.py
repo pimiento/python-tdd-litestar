@@ -15,14 +15,13 @@ from litestar.response import Redirect
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
 
+# импортируем константы
+from config import (APP_DIR, BASE_DIR, CSRF_SECRET, DEBUG_FLAG,
+                    SQLALCHEMY_LOG_LEVEL, STATIC_DIR, TEMPLATES_DIR)
 from controllers import HealthController, IndexController, ListsController
 from db.base import Base
 from db.config import get_database_url
-
-BASE_DIR: Path = Path(__file__).resolve().parents[1]
-APP_DIR: Path = BASE_DIR / "app"
-TEMPLATES_DIR: Path = APP_DIR / "templates"
-STATIC_DIR: Path = APP_DIR / "static"
+from i18n import LocaleMiddleware, _current, locale
 
 # Уровень логирования всего дерева логгеров ``sqlalchemy`` (и драйвера
 # ``aiosqlite``). SQLAlchemy пишет сами SQL-запросы на уровне INFO, события
@@ -31,9 +30,17 @@ STATIC_DIR: Path = APP_DIR / "static"
 # Включить можно переменной окружения:
 #   SQLALCHEMY_LOG_LEVEL=INFO  just unit / just f
 #   SQLALCHEMY_LOG_LEVEL=DEBUG just unit / just f
-SQLALCHEMY_LOG_LEVEL = os.getenv("SQLALCHEMY_LOG_LEVEL", "WARNING").upper()
-DEBUG_FLAG = os.getenv("DEBUG_FLAG", "").lower() in ("true", "1", "yes")
-CSRF_SECRET = "rMA9mwyJ1tDgYkZV75Glpk57roJwelY2stuXhv61zZhd0ctQ"
+
+
+def static(name: str, t: str | None = None) -> str:
+    if t is None:
+        assert "." in name, f"Некорректное имя файла: {name}"
+        t = name.rsplit(".", 1)[-1].lower()
+        if t in ["png", "svg", "ico", "jpeg", "jpg", "gif", "webp"]:
+            t = "img"
+    assert t in ["css", "js", "img"], f"wrong type-name {t}"
+    prefix: str = "/static/" + t + "/"
+    return prefix + name
 
 
 def static(name: str, t: str | None = None) -> str:
@@ -85,7 +92,18 @@ def create_app(db_session_provider=None) -> Litestar:
     csrf_config = CSRFConfig(secret=CSRF_SECRET)
 
     def configure_jinja_engine(jinja_engine: JinjaTemplateEngine) -> None:
-        _globals = cast(dict[str, Any], jinja_engine.engine.globals)
+        env = jinja_engine.engine
+        env.add_extension("jinja2.ext.i18n")
+        env_api = cast(Any, env)
+        env_api.install_gettext_callables(
+            lambda s: _current.get().gettext(s),
+            lambda s, p, n: _current.get().ngettext(s, p, n),
+            newstyle=True,
+        )
+        # аккуратно убирать крайние переводы строк в {% trans %}
+        env.policies["ext.i18n.trimmed"] = True
+
+        _globals = cast(dict[str, Any], env.globals)
         _globals["base_url"] = (
             f"http://127.0.0.1:{os.getenv('GRANIAN_PORT', '80')}/"
             if os.getenv("APP_ENV", "prod").lower() != "prod"
@@ -95,6 +113,7 @@ def create_app(db_session_provider=None) -> Litestar:
         _globals["css_dir"] = "static/css"
         _globals["img_dir"] = "static/img"
         _globals["static"] = static
+        _globals["locale"] = locale
 
     template_engine = JinjaTemplateEngine
     template_config: TemplateConfig = TemplateConfig(
@@ -111,7 +130,7 @@ def create_app(db_session_provider=None) -> Litestar:
             favicon,
             create_static_files_router(path="/static", directories=[STATIC_DIR]),
         ],
-        middleware=[session_config.middleware],
+        middleware=[session_config.middleware, LocaleMiddleware()],
         csrf_config=csrf_config,
         logging_config=logging_config,
         template_config=template_config,

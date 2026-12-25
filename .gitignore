@@ -340,3 +340,4 @@ dkms.conf
 *.sqlite
 pytest-stress/
 app/static/css/site.css
+.dir-locals.el

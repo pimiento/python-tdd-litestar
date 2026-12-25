@@ -18,53 +18,6 @@ dependencies = [
   "uvicorn>=0.51.0",
 ]
 
-[tool.uv]
-override-dependencies = [
-  "gherkin-official>=30.0.0",
-]
-
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-addopts = [
-  "--strict-markers",
-  "--strict-config",
-  "-ra",
-  # Проект использует pytest-asyncio (asyncio_mode = "auto").
-  # Плагин anyio конфликтует с ним: он перехватывает async-тесты
-  # и требует module-scoped anyio_backend, что несовместимо
-  # с session-scoped async-фикстурой aclient.
-  "-p",
-  "no:anyio",
-  "--splinter-headless",
-  "--splinter-session-scoped-browser=true"
-]
-markers = [
-  "smoke: subset of tests",
-  "func: acceptanse (outside) tests",
-  "unit: unit (inside) tests",
-  "db: тестируем обращения к БД",
-  "TODO: в процессе реализации, пропускаются",
-  "exception: check for expected exceptions",
-  "home_page: тесты для главной страницы /",
-  "health_page: тесты для страницы /health/",
-  "lists_page: тесты для страницы списков /lists/*",
-  "layout_and_styling: тесты на CSS и мета-атрибуты",
-  "input_validation: тесты на валидацию входных данных",]
-testpaths = ["app/tests/unit", "app/tests/func"]
-python_files = ["*_func.py", "*_unit.py"]
-python_classes = ["Test*"]
-python_functions = ["test_*"]
-pythonpath = ["."]
-filterwarnings = [
-    "ignore:Import of deprecated import 'litestar.plugins.sqlalchemy':DeprecationWarning",
-    "ignore:Call to deprecated method 'list':DeprecationWarning",
-    "ignore:Inferred dependency field:DeprecationWarning",
-    "ignore::sqlalchemy.exc.SADeprecationWarning",
-    "ignore:Sending fullscreen, incognito, headless, user_agent to the browser object has been deprecated.*:DeprecationWarning",
-    "ignore:set_timeout\\(\\) in RemoteConnection is deprecated.*:DeprecationWarning",
-]
-disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
-
 [dependency-groups]
 dev = [
   "aiosqlite>=0.22.1",
@@ -89,10 +42,7 @@ dev = [
   "yarl>=1.25.1",
 ]
 
-
-
 [tool.alembic]
-
 # path to migration scripts.
 # this is typically a path given in POSIX (e.g. forward slashes)
 # format, relative to the token %(here)s which refers to the location of this
@@ -108,9 +58,7 @@ script_location = "%(here)s/app/alembic"
 # file_template = "%%(year)d/%%(month).2d/%%(day).2d_%%(hour).2d%%(minute).2d_%%(second).2d_%%(rev)s_%%(slug)s"
 
 # additional paths to be prepended to sys.path. defaults to the current working directory.
-prepend_sys_path = [
-    "%(here)s"
-]
+prepend_sys_path = ["%(here)s"]
 
 # timezone to use when rendering the date within the migration file
 # as well as the filename.
@@ -139,7 +87,6 @@ prepend_sys_path = [
 #    "%(here)s/alembic/versions",
 #    "%(here)s/foo/bar"
 # ]
-
 
 # set to 'true' to search source files recursively
 # in each "version_locations" directory
@@ -175,3 +122,51 @@ type = "exec"
 executable = "ruff"
 options = "check --fix REVISION_SCRIPT_FILENAME"
 
+[tool.pytest.ini_options]
+addopts = [
+  "--strict-markers",
+  "--strict-config",
+  "-ra",
+  # Проект использует pytest-asyncio (asyncio_mode = "auto").
+  # Плагин anyio конфликтует с ним: он перехватывает async-тесты
+  # и требует module-scoped anyio_backend, что несовместимо
+  # с session-scoped async-фикстурой aclient.
+  "-p",
+  "no:anyio",
+  "--splinter-headless",
+  "--splinter-session-scoped-browser=true"
+]
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
+filterwarnings = [
+  "ignore:Import of deprecated import 'litestar.plugins.sqlalchemy':DeprecationWarning",
+  "ignore:Call to deprecated method 'list':DeprecationWarning",
+  "ignore:Inferred dependency field:DeprecationWarning",
+  "ignore::sqlalchemy.exc.SADeprecationWarning",
+  "ignore:Sending fullscreen, incognito, headless, user_agent to the browser object has been deprecated.*:DeprecationWarning",
+  "ignore:set_timeout\\(\\) in RemoteConnection is deprecated.*:DeprecationWarning",
+]
+markers = [
+  "smoke: subset of tests",
+  "func: acceptanse (outside) tests",
+  "unit: unit (inside) tests",
+  "db: тестируем обращения к БД",
+  "TODO: в процессе реализации, пропускаются",
+  "exception: check for expected exceptions",
+  "home_page: тесты для главной страницы /",
+  "health_page: тесты для страницы /health/",
+  "lists_page: тесты для страницы списков /lists/*",
+  "layout_and_styling: тесты на CSS и мета-атрибуты",
+  "input_validation: тесты на валидацию входных данных",
+  "i18n: тесты на интернационализацию интерфейса",
+]
+python_classes = ["Test*"]
+python_files = ["*_func.py", "*_unit.py"]
+python_functions = ["test_*"]
+pythonpath = ["."]
+testpaths = ["app/tests/unit", "app/tests/func"]
+asyncio_mode = "auto"
+
+[tool.uv]
+override-dependencies = [
+  "gherkin-official>=30.0.0",
+]

@@ -2,7 +2,7 @@
 
 {% set form_action = url_for("add_item_to_list", list_id=list_id) %}
 
-{% block header %}Твой список To-Do{% endblock header %}
+{% block header %}{% trans %}Твой список To-Do{% endtrans %}{% endblock header %}
 {% block form %}{{ super() }}{% endblock form %}
 {% block list %}
 <table class="w-full mb-4 border-collapse text-left" id="id_list_table">

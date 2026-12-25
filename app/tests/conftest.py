@@ -7,11 +7,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
+from config import APP_DIR, BASE_DIR, LOCALES_DIR, TESTS_DIR
 from dotenv import load_dotenv
 
-BASE_DIR: Path = Path(__file__).resolve().parents[2]
-APP_DIR: Path = BASE_DIR / "app"
-TESTS_DIR: Path = APP_DIR / "tests"
 SCREENSHOT_DIR: Path = Path(
     os.getenv("FAILURE_SCREENSHOT_DIR", TESTS_DIR / "failure_screenshots")
 )
@@ -24,6 +22,7 @@ os.environ["APP_ENV"] = "test"
 
 import pytest
 from app.main import app, create_app
+from babel.support import Translations
 from bs4 import BeautifulSoup
 from faker import Faker
 from litestar import status_codes as sc
@@ -40,8 +39,49 @@ from yarl import URL
 if TYPE_CHECKING:
     from litestar import Litestar
 
+from contextvars import ContextVar
+
 from db.base import Base
 from main import static as sttc
+
+_current_step_data: dict | None = None
+
+
+@pytest.hookimpl
+def pytest_bdd_before_step(request, feature, scenario, step, step_func):
+    global _current_step_data
+    _current_step_data = {
+        "feature": getattr(feature, "filename", None),
+        "scenario": scenario.name,
+        "step_name": step.name,
+        "line_number": getattr(step, "line_number", None),
+        "keyword": getattr(step, "keyword", None),
+    }
+
+
+@pytest.hookimpl
+def pytest_bdd_after_step(request, feature, scenario, step, step_func, step_func_args):
+    global _current_step_data
+    _current_step_data = None
+
+
+def _bdd_step_prefix() -> str:
+    """Возвращает префикс с информацией о текущем BDD-шаге.
+
+    Если хук ещё не сработал (или мы вне BDD-шага), возвращает пустую строку.
+    """
+    global _current_step_data
+    step = _current_step_data
+    if not step:
+        return ""
+    line = f":{step['line_number']}" if step.get("line_number") else ""
+    feature = step.get("feature") or "feature"
+    return (
+        f"[{feature}{line}] "
+        f"сценарий={step['scenario']!r}, "
+        f"шаг={step['keyword'] or ''} {step['step_name']!r}\n"
+    )
+
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +89,50 @@ logger = logging.getLogger(__name__)
 def pytest_addoption(parser):
     parser.addoption("--port", action="store", default="8000")
     parser.addoption("--wait-seconds", action="store", default="1")
+
+
+_translations_cache: dict[str, Translations] = {}
+
+
+def _get_translation(lang: str) -> Translations:
+    """Ленивая загрузка .mo для языка lang (ru/en)."""
+    if lang not in _translations_cache:
+        _translations_cache[lang] = Translations.load(
+            dirname=str(LOCALES_DIR),
+            locales=[lang],
+            domain="messages",
+        )
+    return _translations_cache[lang]
+
+
+def _gettext_for(lang: str) -> Callable[[str], str]:
+    """Возвращает функцию gettext для указанного языка."""
+    trans = _get_translation(lang)
+
+    def _gt(text: str) -> str:
+        return trans.gettext(text)
+
+    return _gt
+
+
+@pytest.fixture(scope="session", name="gettext_ru")
+def gettext_ru() -> Callable[[str], str]:
+    trans = _get_translation("ru")
+
+    def _gt(text: str) -> str:
+        return trans.gettext(text)
+
+    return _gt
+
+
+@pytest.fixture(scope="session", name="gettext_en")
+def gettext_en() -> Callable[[str], str]:
+    trans = _get_translation("en")
+
+    def _gt(text: str) -> str:
+        return trans.gettext(text)
+
+    return _gt
 
 
 @pytest.fixture(scope="session", name="app")
@@ -430,16 +514,14 @@ def splinter_screenshot_dir(request):
 
 @pytest.fixture(scope="session")
 def splinter_driver_kwargs():
-    """Override Firefox WebDriver options"""
+    """Override Chrome WebDriver options"""
     chrome_options = Options()
     chrome_options.add_argument("--headless=new")
     chrome_options.add_argument("--disable-gpu")
     chrome_options.add_argument("--disable-extensions")
-    chrome_options.add_argument(
-        "--disable-crash-reporter"
-    )  # Отключает репортер падений
+    chrome_options.add_argument("--disable-crash-reporter")
     chrome_options.add_argument("--no-crash-upload")
-    chrome_options.add_argument("--log-level=3")  # Отключает лишние логи
+    chrome_options.add_argument("--log-level=3")
     chrome_options.add_argument("--silent")
     chrome_options.add_argument("--no-sandbox")
     chrome_options.add_argument("--disable-dev-shm-usage")
@@ -447,6 +529,10 @@ def splinter_driver_kwargs():
     chrome_options.add_argument("--disable-backgrounding-occluded-windows")
     chrome_options.add_argument("--disable-renderer-backgrounding")
     chrome_options.add_argument("--disable-client-side-phishing-detection")
+
+    # Устанавливаем Accept-Language по умолчанию в ru
+    chrome_options.add_experimental_option("prefs", {"intl.accept_languages": "ru"})
+
     return {"options": chrome_options}
 
 

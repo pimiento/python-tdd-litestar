@@ -61,6 +61,7 @@ uvr := "uv run"
 alembic := uvr + " alembic"
 granian := uvr + " granian"
 pytest := "APP_ENV=test " + uvr + " pytest"
+_pytest := uvr + " pytest"
 pybabel := uvr + " pybabel"
 
 # Экспорт переменных окружения
@@ -324,7 +325,7 @@ stress runs="10" port=port wait="10" args=pytest_args k="" m="": (test-run port 
       # PYTHONUNBUFFERED — чтобы pytest писал в лог по мере выполнения,
       # а не одним куском в конце. -v вместо -q — чтобы в логе были имена тестов.
       if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-           timeout 1800 {{pytest}} --port={{ port }} -v ${KM}{{ args }} --notifier-off \
+           timeout 1800 {{_pytest}} --port={{ port }} -v ${KM}{{ args }} --notifier-off \
            --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
            ) > "${PTD}/stdout-run$i.log" 2>&1; then
         fails=$((fails+1))

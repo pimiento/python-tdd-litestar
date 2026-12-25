@@ -8,23 +8,37 @@ on:
 jobs:
   stress:
     runs-on: balkon
+    env:
+      TAILWINDCSS_VERSION: v4.3.5
+      PROD_BASE_URL: http://localhost
+      PROD_DB_URL: sqlite+aiosqlite:///app.sqlite
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Set host cache dirs
+        run: |
+          echo "UV_CACHE_DIR=$HOME/ci-cache/uv" >> "$GITHUB_ENV"
+          echo "TW_CACHE_DIR=$HOME/ci-cache/tw" >> "$GITHUB_ENV"
+          echo "TAILWINDCSS_BIN_DIR=$HOME/ci-cache/tw/pytailwindcss" >> "$GITHUB_ENV"
+
+      - run: uv sync --locked --dev
+      - run: uv run tailwindcss_install
 
       - name: Run stress tests
         run: SQLALCHEMY_LOG_LEVEL=INFO DEBUG_FLAG=true just stress 30 8989 15 --args="-v --gherkin-terminal-reporter -p no:sugar"
 
       - name: Upload junit results
         if: failure()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: pytest-junit-results
           path: pytest-stress/junit-run*.xml
 
       - name: Upload stress reports
         if: failure()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: pytest-stress-reports
           path: pytest-stress/stdout-run*.log
@@ -32,7 +46,7 @@ jobs:
 
       - name: Upload failure screenshots
         if: failure()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: pytest-failure-screenshots
           path: pytest-stress/failure_screenshots/*

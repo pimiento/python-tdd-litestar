@@ -8,11 +8,6 @@ repos:
       - id: check-yaml            # синтаксис yaml
       - id: check-added-large-files
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.0
-    hooks:
-      - id: ruff                  # линтер Python
-
   - repo: local
     hooks:
       - id: ruff-check
@@ -29,7 +24,7 @@ repos:
         files: '^app/templates/.*\.(html|jinja|j2)$'
       - id: justfile-check
         name: justfile parse & dry-run
-        entry: bash -c 'just --evaluate && just -n test'
+        entry: bash -c 'just --evaluate && just -n test && just css && just translate'
         language: system
         files: '(?i)^justfile$'
       - id: wrkflw-workflows

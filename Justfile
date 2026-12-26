@@ -66,6 +66,7 @@ granian := uvr + " granian"
 pytest := "APP_ENV=test " + uvr + " pytest"
 _pytest := uvr + " pytest"
 pybabel := uvr + " pybabel"
+tw_cmd := if env("TW_BIN", "") != "" { env_var("TW_BIN") } else { uvr + " tailwindcss" }
 
 # Экспорт переменных окружения
 export SE_OS := "linux"
@@ -316,8 +317,6 @@ alias rft := reset-func-test
 alembic-current app_env="":
   @{{ if app_env != "" { "APP_ENV=test " } else { "" } }}{{alembic}} history --indicate-current
 
-
-tw_cmd := if env("TW_BIN", "") != "" { env_var("TW_BIN") } else { "{{ uvr }} tailwindcss" }
 
 # Сборка CSS. `just css minify` — с минификацией
 css *minify="":

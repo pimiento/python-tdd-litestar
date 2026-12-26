@@ -317,9 +317,11 @@ alembic-current app_env="":
   @{{ if app_env != "" { "APP_ENV=test " } else { "" } }}{{alembic}} history --indicate-current
 
 
+tw_cmd := if env("TW_BIN", "") != "" { env_var("TW_BIN") } else { "{{ uvr }} tailwindcss" }
+
 # Сборка CSS. `just css minify` — с минификацией
 css *minify="":
-  uv run tailwindcss -i {{css_src}} -o {{css_out}} {{ if minify =~ 'minify' { "--minify" } else { "" } }}
+  {{ tw_cmd }} -i {{ css_src }} -o {{ css_out }} {{ if minify =~ 'minify' { "--minify" } else { "" } }}
 
 
 # Запустить watchexec с автоматическим запуском тестов

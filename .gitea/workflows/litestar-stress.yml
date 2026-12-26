@@ -20,11 +20,22 @@ jobs:
       - name: Set host cache dirs
         run: |
           echo "UV_CACHE_DIR=$HOME/ci-cache/uv" >> "$GITHUB_ENV"
-          echo "TW_CACHE_DIR=$HOME/ci-cache/tw" >> "$GITHUB_ENV"
-          echo "TAILWINDCSS_BIN_DIR=$HOME/ci-cache/tw/pytailwindcss" >> "$GITHUB_ENV"
+
+      - name: Restore tailwindcss binary
+        run: |
+          set -e
+          DIR="$HOME/ci-cache/tw/$TAILWINDCSS_VERSION"
+          BIN="$DIR/tailwindcss"
+          mkdir -p "$DIR"
+          if [ ! -x "$BIN" ]; then
+            curl -fsSL --retry 3 -o "$BIN" \
+              "https://github.com/tailwindlabs/tailwindcss/releases/download/${TAILWINDCSS_VERSION}/tailwindcss-linux-x64"
+            chmod +x "$BIN"
+          fi
+          echo "TW_BIN=$BIN" >> "$GITHUB_ENV"
+
 
       - run: uv sync --locked --dev
-      - run: uv run tailwindcss_install
 
       - name: Run stress tests
         run: SQLALCHEMY_LOG_LEVEL=INFO DEBUG_FLAG=true just stress 30 --args="-v --gherkin-terminal-reporter -p no:sugar"

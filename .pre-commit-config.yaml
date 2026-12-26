@@ -1,0 +1,39 @@
+---
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace   # убирает хвостовые пробелы
+      - id: end-of-file-fixer     # перевод строки в конце файла
+      - id: check-yaml            # синтаксис yaml
+      - id: check-added-large-files
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.0
+    hooks:
+      - id: ruff                  # линтер Python
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: just check
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: html-check
+        name: validate html(jinja2) files
+        entry: djlint
+        language: system
+        args: [--lint, --profile=jinja]
+        files: '^app/templates/.*\.(html|jinja|j2)$'
+      - id: justfile-check
+        name: justfile parse & dry-run
+        entry: bash -c 'just --evaluate && just -n test'
+        language: system
+        files: '(?i)^justfile$'
+      - id: wrkflw-workflows
+        name: validate gitea workflows
+        entry: wrkflw validate
+        language: system
+        files: '^\.gitea/workflows/.*\.ya?ml$'

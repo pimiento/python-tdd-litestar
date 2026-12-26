@@ -71,3 +71,48 @@ jobs:
           printf '%s\n' "$MSG" | /usr/bin/go-sendxmpp --tls-version=12 \
             -f "${SENDXMPP_CONFIGFILE_PATH}" \
             "${{ secrets.XMPP_RECIPIENT }}"
+
+      - name: notify via email
+        if: always()
+        env:
+          SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_RECEIVER: ${{ secrets.MAIL_RECEIVER }}
+        run: |
+          set -e
+          for v in SMTP_SERVER SMTP_USERNAME SMTP_PASSWORD MAIL_RECEIVER; do
+            if [ -z "${!v}" ]; then
+              echo "$v is not set" >&2
+              exit 1
+            fi
+          done
+
+          JOB_URL="${{ gitea.server_url }}/${{ gitea.repository }}/actions/runs/${{ gitea.run_id }}/jobs/${{ gitea.job }}"
+          SUBJECT="Сборка ${{ gitea.repository }}: ${{ job.status }}"
+          SUBJ_B64=$(printf '%s' "$SUBJECT" | base64 -w0)
+
+          MSG=$(printf '%s\n' \
+            "Сборка ${{ gitea.repository }}" \
+            "Статус: ${{ job.status }}" \
+            "Событие: ${{ gitea.event_name }} от ${{ gitea.actor }}" \
+            "Коммит: ${{ gitea.sha }}" \
+            "Ссылка: ${{ gitea.server_url }}/${{ gitea.repository }}/commit/${{ gitea.sha }}" \
+            "Job: $JOB_URL")
+
+          curl -sS --fail --ssl-reqd \
+            --url "smtp://${SMTP_SERVER}" \
+            --mail-from "${SMTP_USERNAME}" \
+            --mail-rcpt "${MAIL_RECEIVER}" \
+            --user "${SMTP_USERNAME}:${SMTP_PASSWORD}" \
+            -T - <<EOF
+          From: Gitea CI <${SMTP_USERNAME}>
+          To: <${MAIL_RECEIVER}>
+          Subject: =?UTF-8?B?${SUBJ_B64}?=
+          Date: $(date -R)
+          Message-ID: <${{ gitea.run_id }}.${{ gitea.job }}.$(date +%s)@gitea-ci>
+          Content-Type: text/plain; charset=UTF-8
+          Content-Transfer-Encoding: 8bit
+
+          ${MSG}
+          EOF

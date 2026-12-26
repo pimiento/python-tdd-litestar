@@ -320,6 +320,19 @@ wheels = [
 ]
 
 [[package]]
+name = "cssbeautifier"
+version = "2.0.3"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+dependencies = [
+    { name = "editorconfig" },
+    { name = "jsbeautifier" },
+]
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/8f/b2/ed2890f0862fea7b79bb5224e22b2393376fdcd8f4b4e24dbbf1e9256d23/cssbeautifier-2.0.3.tar.gz", hash = "sha256:2c2fd129342561029de86b1744efa231c9fafe26023dbc988a1deb0ca0f5c845" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/b5/a5/36ebf05de5ae042cc10923f8d78189364076ed5c3f58f0dfe1e639d3ef10/cssbeautifier-2.0.3-py3-none-any.whl", hash = "sha256:14650d9c8a47adcb80a7697a866a3921fe0332ef74a92e1039d09086aa0c5001" },
+]
+
+[[package]]
 name = "decorator"
 version = "5.3.1"
 source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
@@ -329,12 +342,91 @@ wheels = [
 ]
 
 [[package]]
+name = "djlint"
+version = "1.54.16"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+dependencies = [
+    { name = "click" },
+    { name = "cssbeautifier" },
+    { name = "jsbeautifier" },
+    { name = "json5" },
+    { name = "pathspec" },
+    { name = "pyyaml" },
+    { name = "regex" },
+]
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/79/d4/60a44c9dad0e59b70f63aa9d392d07dbc39c188b71fd3abe7577c6a8882c/djlint-1.54.16.tar.gz", hash = "sha256:d3ccedccd39caef21aed502bb07d1f61da74aebf2a9133b52e9eb28fe259bc85" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/7a/38/db59ea373832e7ce2b159e92b14e1798b2d3406fa8f31dd1edc0c3077925/djlint-1.54.16-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:06e0d61a99d1c1ad28b479878864b1c6c15c8577cb9eac482ec4e8de306af5a4" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3b/e3/acc707e1df0163c54c0f8791a6b0c62d4bdaf786d993b1d30d80560fbe3c/djlint-1.54.16-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:de328258f657a6c5b28040230c320541fa098d4b61f69274079897897d89e202" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3a/73/5b443cfd22341b1416ff9a87e0283caba817779ae5536d1f83cceeb5332c/djlint-1.54.16-cp314-cp314-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:8e72cfbbb0077dea19722a25a0bf98e9aeb685b7fd64604dd8796d44f37537d3" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/72/d4/ccd0371255f3355bbcc5240b4583d03bcc329284d86deb728fe1cb4a5e5f/djlint-1.54.16-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:0329cae06a87e695b05afa9fc49cf620eee5d3c47ad7327e4c467afe359a79b1" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/e4/09/e8e458f329e16f1e65547886b07e482929f604ea6d92a89ff733f135b196/djlint-1.54.16-cp314-cp314-manylinux2014_armv7l.manylinux_2_17_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:6bd56725758d7049b4c83b0e7719be3189d310c3f3e4249667910a8fd35c89b3" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/a7/18/1d42c1d3b1d9d82a0106318ce2e428699e82572b3b0ba9335c6756cd4811/djlint-1.54.16-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:baaa27927901f43bd1cc6feeaeec7a96a8c98eeef1bc3283958573176d2da87e" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5c/d9/8d1d9a427ea1c4f9e1df09f18225b23a2f91e36632f784bc811e4dec03a0/djlint-1.54.16-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:6b7fb74ff00d74f287f73438b9352fffbb44d306c84b7b22941d51ff5994039d" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/dd/bc/a3fdeb7224a055687f3b8ce097a9ea7dfbb356321f546bb55a3c2e6bc830/djlint-1.54.16-cp314-cp314-musllinux_1_2_armv7l.whl", hash = "sha256:9e4e4f773b2016665c6ec8cd8c23752993e73d07bcf409ef72ebaa499911b62b" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/f3/6f/8be4c79625dfc06ba88547a8314a7a42eac445b27bd3643b7f392e2e8ef5/djlint-1.54.16-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:e95709420a56e9ae8195ba32cfca6b2670f5a8922cd5fbdc7001f2b350094c31" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/4e/64/0a76fea6258bcc0dd75cf9c1516f3d316818a802d238be9b5962a10926cc/djlint-1.54.16-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:4157304168688ad257560790e670ada0ec1ee92b384802697e30392ce7e72a51" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/51/0b/71b4e357bfa8fc84602499c147dc6856ae38dd1767fad4973a7124b911e0/djlint-1.54.16-cp314-cp314-win32.whl", hash = "sha256:5327c5a9cc76de1e3bfc9de84814f12d7bae8269ca1d2da4bd3895424d9e074a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/d3/55/854c5196d67685f10cc78c8133f6fad9cad8e8aa65047bd218ccc2e10765/djlint-1.54.16-cp314-cp314-win_amd64.whl", hash = "sha256:8fda61c65930984e811c5123ad3df78f8a2d174a3875dcd682a101c5c01d9360" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/d2/8b/14592e364c4a7fc2559cf12d722527b940b9f5d1c24859a266ac6faf3e17/djlint-1.54.16-cp314-cp314-win_arm64.whl", hash = "sha256:bf0425190c6c88b41dc7ec0e8add207f47a9eaad2d36d1dc64755540f91c8dea" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ad/a9/2c36f38c4749aa6bd9b22c31eca459f2a2424bbfea8ef24687cb099083de/djlint-1.54.16-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:2ce88eba80240286e03e31f82f93772e1586b7689e3ad86c924cb58f5eebe78a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/55/57/81f7d2fa9431fd951bc4eacb87aaf849f3221114b344731d9e1e01a2a6df/djlint-1.54.16-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:41c0b419d718005f6548ad9cbda6ecaa4a99296c5694f41611c6622aa760c11a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/7c/45/fedddc424b3259c3a36eeba9b3fa62eaff9439203b9aa50746a1271119f5/djlint-1.54.16-cp314-cp314t-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:e96cf67ca69530872d9a7496d27e4a46277f6a671e740e45bdfa355dc8654c6b" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/b5/1d/1dc5221517ae91f78467bdd82c633284b2c192e6a94e95d28abe520a3147/djlint-1.54.16-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:cf5e3bad3985bb0c12c7312073b7c8880075b1644211be83efa0f0ff09a9b5fa" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/1d/61/f9cda00a55c0a53eecfd637ec0b3f555bbdfa266ea63811abf5b534f2b0d/djlint-1.54.16-cp314-cp314t-manylinux2014_armv7l.manylinux_2_17_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:71390cc0f26359265da02502c224a362d060ee2b44f58633c4e497a9ad91f73f" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/4d/74/cd96ed41e8009198b8c4eca04b1a10c5f8fd7e232c45da853383de894b1b/djlint-1.54.16-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2e51ec34ccd16593630beaf9869a0eac5c38fa7d5bfae73f025b4d2a86b53256" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/13/69/8548813999d9528a51d5f3eaa2e864249c9960789496bbe89312bee2017e/djlint-1.54.16-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:d2bbcbe028e65a33d11d4fef31339f9f39e1587c03f3393b3c0a95544196fb15" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/a7/ef/f24aa07e45326aed4a0856dd6356f3255be3db3fd1c3f4499f21934a793b/djlint-1.54.16-cp314-cp314t-musllinux_1_2_armv7l.whl", hash = "sha256:9b9f87455688f886737c00428ff349aeb1c87c3aaca31afd2cbb8acf18e370af" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/a5/df/dbfee7960bc8bd9c09929ca0ddd36deaa362e3f2f3ad8cbb995d6fecdc60/djlint-1.54.16-cp314-cp314t-musllinux_1_2_i686.whl", hash = "sha256:22a52f9711997d1962d350d75fca8459f3f460514251f86dafcaa92e0eb3eb92" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/6a/32/55e8353c5822b6eb932d89c4152a51cca333ac5aaee35b7ff8f7ba546859/djlint-1.54.16-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:51bcb6c5f060f51d28e19b044cf23fc224c4d006c193c4b85cfee6c374cfb2be" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/6c/5c/590974354bce585d9b8bd6b3919288d612f5688de4c43128db93fbffa352/djlint-1.54.16-cp314-cp314t-win32.whl", hash = "sha256:31a21ce27b5d0b46c7dd6ffe43ec22cdf0e29ff8d173f10ef532a63183a263ea" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/f0/86/2c77f4a302acac9513d5aaf2f8a1b2c0ec6107dd20bd228a8754933f9c17/djlint-1.54.16-cp314-cp314t-win_amd64.whl", hash = "sha256:0e186a9484d98d0b1b1d4d22cd2594f288fd8940fc4f38456c5985b51f7303dc" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/4c/ef/475bf57cdc7c618fc415c9e361e0b21a4c02acbb95cfab05c8b987982e90/djlint-1.54.16-cp314-cp314t-win_arm64.whl", hash = "sha256:0c77338d23c8c38984860e3a8052d1acba81d943f3d068415ef24b8842fd0c5b" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5b/64/b61c168710e4eaef2b348f1070ecb2b0e5a81727e11017d05648fb1fce28/djlint-1.54.16-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:243125fcf183421518165a0c55e277756244aa8f703bad8e3514cac815351ab2" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ec/16/388c013732b8524c57d1ee95a32e030a5c5b6a01d8e030debe867933dc54/djlint-1.54.16-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:e09c201b34093dc07b6deacdb560893ec94c960f34167f91dd5559a380ec5710" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/87/3f/c2d84c04e2dddb54e5b7346375b38b9773adbb7ad2018c322199a012f96a/djlint-1.54.16-cp315-cp315-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:be5ced97b28c47694169205fcf2cb9f3c287d93f49547ad3367b046f6103f922" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/38/16/b6a16453ec3d3565fe71738e7555896bf3f187a60041eba706d424fc9bbd/djlint-1.54.16-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c14aeb34cb45ba5854050adc2e181f55104cf9129257153d9ba474f9a55db7a7" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/91/8e/85978ac9f37fe195ff3ee59226ecd6e790a93805dea470a820f7cbc3aa2c/djlint-1.54.16-cp315-cp315-manylinux2014_armv7l.manylinux_2_17_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:cdaa4f98a3a201abd0a23edf912fbddfbcf4617e2a7132d62f546928558ddeb2" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/4b/85/616e0c72f9f34ecb3dd327de0e0c4b1d9a2eb7d60f6c3d08860a800f0bfa/djlint-1.54.16-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8039889dbd634e4cd8a085bdf9dc744dc867682d6e0e59d6145b28cae203fb94" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/51/14/0a5021747fb8fa819fd082e08a89299a86368d10072ac4e6b327608a44b6/djlint-1.54.16-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:bb556d0ec41c147fb7be757c15006cdf1f9c8173a1e2e2de747a901c0fa12ed8" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/0b/18/0eec83d5f8d2bd258bcf277a24a64386f17801ab7f3c12372a49864eac5b/djlint-1.54.16-cp315-cp315-musllinux_1_2_armv7l.whl", hash = "sha256:ebb74e7d43edfac71183d3427ddbc3011e99664e9cbc3eb08d8a7538802e8c40" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/26/a9/c901c44b97e6b7952e0bd689d060f5d373d1e3ea6cfeb928789b8bd703d8/djlint-1.54.16-cp315-cp315-musllinux_1_2_i686.whl", hash = "sha256:c17c8bc45ee84b8705c7e240eea54995d6006092d84244ba7a268d356960e0c5" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/9b/31/74d47e372e7f21fafdf6abf32ed49225c294e0ca0dc02d99df9dd58d73a1/djlint-1.54.16-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:6e581ddf5ab4be34ba2110bb4d4069a1cc81cd94aa8a8379b50cc38b6d898dbc" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5d/dc/2aa7983397a4f500a5db07ac35fa82a37583194ff24ce5b067b595190b37/djlint-1.54.16-cp315-cp315-win32.whl", hash = "sha256:25a8c8929dbe0a8f7f2a162cdfa1056083e957fd3a5929ce38a8dfc31b6c42db" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ad/b2/516c32a2d1647e657e10b6bf35beb7be72558b288245b82f81272c563f40/djlint-1.54.16-cp315-cp315-win_amd64.whl", hash = "sha256:1fb6cadc3f2eb742288985e9be26f5fbb243cf13ad959141018cd2fbcc709432" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/2e/2d/2f35105fb3ff0cb619cb37358688a23c2a245aaeaf119c2e7a1c24551d96/djlint-1.54.16-cp315-cp315-win_arm64.whl", hash = "sha256:cef059ca9ee415fde831991f0066181ac0c698dc3c9365b9ef69df58a9b78254" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/14/a0/a89dda5e38f9b278f9144150f44d654dde8d0a3e52d8238ed2a4a154497f/djlint-1.54.16-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:d82b709304751375c071c98c9ec4679b135841c30b82d88c87d87e2e427d4f26" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3d/91/831a045c19a013b90f13ace49cb93094337d58ff5c1c5991c648203a02cd/djlint-1.54.16-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:1f5b7f24c383afa588025c2a0f7026db6b389e75638c861f709d720aed76606e" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/59/ad/3cb799d0b551a9ec028f28d7fce80d9441c0df7ebf23cf40271281d13ed7/djlint-1.54.16-cp315-cp315t-manylinux1_i686.manylinux_2_28_i686.manylinux_2_5_i686.whl", hash = "sha256:ba30fa2d2fb3fbb55ccbd628aa392216fdd2326e9e4f3c4cdcd3ad518e85ee70" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/16/be/1b64cbc953a427e355d873265cd0f77c7de725147ed63794cf2025f90864/djlint-1.54.16-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:81788c9f306e30df65c045534ba246dde44de6489810ad00eac6be01ae0f7075" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/0d/f2/a9c51d6deccd42f0c7b9ab0a21092cc1f0b826f61b28135e723c991fd747/djlint-1.54.16-cp315-cp315t-manylinux2014_armv7l.manylinux_2_17_armv7l.manylinux_2_31_armv7l.whl", hash = "sha256:d243b688ad1d0f7e43f2d8a5ecfe21f0b328e19439ec15d628fa67c4e9fb47b3" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3c/5b/132f493d0bcac60be9109c2244214e8f9ff3931419bfb9d914d727d619f3/djlint-1.54.16-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9a394c71dcdf8b16ca7529117015d5df178a50df5e550af9e35ca7eabbf48c12" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/b8/63/565b73fdd7b4cd3a91275ed85c77e163990eba3bf11c5b2e6e603af670ef/djlint-1.54.16-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:5abfdd0259482757b2859175b2e9ed3d9cbe09e549d199265de0801ea050663c" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/76/be/179a21955395980947f644696806829c66388d6dfa67bebada86912a9184/djlint-1.54.16-cp315-cp315t-musllinux_1_2_armv7l.whl", hash = "sha256:6b124354e7877fd3b56ca468bde9ec48301fe0da2317550feb170a9ce7293d55" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/44/b5/d17acec4d6b080b332345441b7516fe150f055a39df4889a68ffe3512e47/djlint-1.54.16-cp315-cp315t-musllinux_1_2_i686.whl", hash = "sha256:eee1ddc51c969092445ed75b2c90b4d56e6a44f55dcc61bddebb49f928d0df78" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/e0/d7/af9d956fba0dcd699656eedb49bf683eafed01e78dd13df922529825d6bd/djlint-1.54.16-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:27bb0b54715d4d22052acf09a298663dac5cbf5dceb8bd0fc78b9467d8619db4" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ed/07/49cb8be89d09c40f5cdbb8d4a1299dc186dbef456da70b58dd27ffbda9cd/djlint-1.54.16-cp315-cp315t-win32.whl", hash = "sha256:ffeb07290442f05c9b618bf4bd40a47a03b1a13c539dfdb161385bd0e4d8af1f" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/b2/42/09d513ba9b8126d4f4ca1cd382e6c8e57c03191d91fa0befbc06d8013f11/djlint-1.54.16-cp315-cp315t-win_amd64.whl", hash = "sha256:dd5bcebd47cee31483507ebdc97a6b90bb268112c435dd0c491cf625077ec514" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/31/38/c49d577963f19c62aaa190b0f1c96353cbef8014f7c6f93c8e0729ccb4de/djlint-1.54.16-cp315-cp315t-win_arm64.whl", hash = "sha256:8ea1eaa37a83512e81872dedf7993fc6a94704cd8035161830ad4290eb6c0c25" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/07/8e/c495d691404931e934a71fcd83a3c595a4a5943dda3207a8189ac8377913/djlint-1.54.16-py3-none-any.whl", hash = "sha256:8e2a1e331667afcd028c02d88e167a43d345af174ff1306e3d16752f91b9eb71" },
+]
+
+[[package]]
 name = "dnspython"
 version = "2.9.2"
 source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
 sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/76/49/900383b471c645a3c397f47b3211d1fcecb3a540c98f683494cdf86b33de/dnspython-2.9.2.tar.gz", hash = "sha256:8d4d39a513e649d634004ce4d39ade2352efcea472a0247535a5c2d18a9d7ba9" }
 wheels = [
     { url = "https://mirror.yandex.ru/pypi/web/packages/1e/0c/5346358b3a20275d256978c35203ddc2c8617f78c1b23795b79ba22ced6d/dnspython-2.9.2-py3-none-any.whl", hash = "sha256:af15f7d385a6ae2fb35a796fde2138004c8c42c7389090e2addc83e3b3340fd8" },
+]
+
+[[package]]
+name = "editorconfig"
+version = "0.17.1"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/88/3a/a61d9a1f319a186b05d14df17daea42fcddea63c213bcd61a929fb3a6796/editorconfig-0.17.1.tar.gz", hash = "sha256:23c08b00e8e08cc3adcddb825251c497478df1dada6aefeb01e626ad37303745" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/96/fd/a40c621ff207f3ce8e484aa0fc8ba4eb6e3ecf52e15b42ba764b457a9550/editorconfig-0.17.1-py3-none-any.whl", hash = "sha256:1eda9c2c0db8c16dbd50111b710572a5e6de934e39772de1959d41f64fc17c82" },
 ]
 
 [[package]]
@@ -627,6 +719,27 @@ dependencies = [
 sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/df/bf/f7da0350254c0ed7c72f3e33cef02e048281fec7ecec5f032d4aac52226b/jinja2-3.1.6.tar.gz", hash = "sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d" }
 wheels = [
     { url = "https://mirror.yandex.ru/pypi/web/packages/62/a1/3d680cbfd5f4b8f15abc1d571870c5fc3e594bb582bc3b64ea099db13e56/jinja2-3.1.6-py3-none-any.whl", hash = "sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67" },
+]
+
+[[package]]
+name = "jsbeautifier"
+version = "2.0.3"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+dependencies = [
+    { name = "editorconfig" },
+]
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/2e/81/e0e11e305caa89831a0c8e555638d588c28b426d1105e734e113b00efd5d/jsbeautifier-2.0.3.tar.gz", hash = "sha256:9579d4e9dbaa00383f3efdff4c98c8140bb85ba319398e8b97cdaba27abd6ba3" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/51/0b/607e06204b207c29a86759c763624aabbdd16613844564536847d71ad461/jsbeautifier-2.0.3-py3-none-any.whl", hash = "sha256:f0190e279a2cdb827556ada63f41c9c63c11f8116ee06e264b24aa50311cbee3" },
+]
+
+[[package]]
+name = "json5"
+version = "0.17.3"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/16/1f/58a4d7ee466f81bc3c7337036380fc6d49de3afb7855d74f8121b1e89b32/json5-0.17.3.tar.gz", hash = "sha256:8d0278ad34ebaa9c3af76d9519274811830224a2d1cd5af156dbd067f461b8a4" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ae/39/e689b616c4279a821d5842a8a85c1874540f8d58e35028df93f2182120c2/json5-0.17.3-py3-none-any.whl", hash = "sha256:2c8b22a893c35cd6a3c5ccbf1dd1c7d02c25dc1b5897fea658f9bf08c2e05f9a" },
 ]
 
 [[package]]
@@ -938,6 +1051,15 @@ source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
 sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/30/4b/90c937815137d43ce71ba043cd3566221e9df6b9c805f24b5d138c9d40a7/parso-0.8.7.tar.gz", hash = "sha256:eaaac4c9fdd5e9e8852dc778d2d7405897ec510f2a298071453e5e3a07914bb1" }
 wheels = [
     { url = "https://mirror.yandex.ru/pypi/web/packages/99/5d/8268b644392ee874ee82a635cd0df1773de230bde356c38de28e298392cc/parso-0.8.7-py2.py3-none-any.whl", hash = "sha256:a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c" },
+]
+
+[[package]]
+name = "pathspec"
+version = "1.1.1"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/5a/82/42f767fc1c1143d6fd36efb827202a2d997a375e160a71eb2888a925aac1/pathspec-1.1.1.tar.gz", hash = "sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/f1/d9/7fb5aa316bc299258e68c73ba3bddbc499654a07f151cba08f6153988714/pathspec-1.1.1-py3-none-any.whl", hash = "sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189" },
 ]
 
 [[package]]
@@ -1449,6 +1571,78 @@ wheels = [
 ]
 
 [[package]]
+name = "regex"
+version = "2026.12.25"
+source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
+sdist = { url = "https://mirror.yandex.ru/pypi/web/packages/ea/c3/93184f4accc22cb9d081fc298483da4d2d8be22c546933b423d806fef0e5/regex-2026.12.25.tar.gz", hash = "sha256:2a8f5a70259819ff8c10f2065eb28219e9ae30b2faffd85282203d331636bc4f" }
+wheels = [
+    { url = "https://mirror.yandex.ru/pypi/web/packages/91/8a/59709118123f805396d2cba58b2ea2b80dd63c9e5ea2554f62d0af23f8fc/regex-2026.12.25-cp314-cp314-macosx_10_15_universal2.whl", hash = "sha256:bfb8cd779383d4c1f9a3a0e6b75e587be3057a2b3ea048bbc71be5011eddf927" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/2c/51/a0f4a923003c318924753aa49e9c1fb783cb73d416a87f7452359834ba88/regex-2026.12.25-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:f991016f2ff8b1433ad8bcb1bf2914c33de477bacffa1a4e171abb778b130ae7" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5d/14/c639e544e9ceb6a8977877f0971033d938183e70a239671d151c6e68f528/regex-2026.12.25-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:e3897540e7a5642df2102a763ed3a467960c6856754a2e616f8d6c09eac6b3a0" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/4e/09/8bb930b2fb50e38573ea9842c0e1bb5a108181d1cd49d14985b3f5594e97/regex-2026.12.25-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:c5162086ed50e8e09bc8d2f12f1ce49028947768d34e4c2f1b1c5975f91d6732" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/76/8e/937590b54af8c7e2f4e0fbc276b26c213df9ffae90a593e32250d18695cf/regex-2026.12.25-cp314-cp314-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:ed587cc4ccfc4566ea96968edb9bed0c97c91e4766474f5989a30c8b2776d437" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/f9/64/9f07d1aa3ec27cf401672812ec92d0f9a1381848c47ef4eefb4c397e2ac1/regex-2026.12.25-cp314-cp314-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:735ca7bf755540785df6401a20e65b87724c2dc23a766a826305f12503521b33" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/18/9d/d0b1897c886fad5dcc0b6ea115a41c10f72e1439f4f83bc2f5a9b48c03bd/regex-2026.12.25-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:1891bd0c3f1cd78b49bfc2b62efd5d6c0885db2d683c998d9ebf826a4a1e0670" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/93/7d/d37f2cdacd59eb8a9065d970c68e77a24474571568575b8b2f8fc165c927/regex-2026.12.25-cp314-cp314-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:63e0b2d413536b3d2394188d7a5b54592b5536934852557b28d27b112fa603f3" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/64/4d/afa9c6924fead0ba47cfcac72073e437676ff664a0534910062d567d5c9a/regex-2026.12.25-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:22cf04842cf80c5a5d94e1398e6f39102a4536c0b01265c3dbdb97aab499afc8" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/27/f7/2c7e4ae62b991c886c14ee6905e3b96563ec8967cb1eeec3d4aeba6bf760/regex-2026.12.25-cp314-cp314-musllinux_1_2_ppc64le.whl", hash = "sha256:8e7f116bad21562422289508d2051d7d9c8a571607589257472a798732561dbf" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/d5/fe/60ee38890b93103b5d7736036c65cacf701c59cd422f2fecc9c2c2bc4272/regex-2026.12.25-cp314-cp314-musllinux_1_2_riscv64.whl", hash = "sha256:e3a196a32f5d40a7d57c42867a27eca50cbc970b3401032edab5a650ee0cd59a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/19/c0/6aef74a467b6b8167b8c8338ea1f98108436bb6636c95cb72f1a60e6ea68/regex-2026.12.25-cp314-cp314-musllinux_1_2_s390x.whl", hash = "sha256:ab3c74430cc72e46045ee5ece3eaf684fe87de01b9e6dd062e626d9daa735915" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/16/44/b256b1cc41dbc8ff92ce4599a2f575abbde89c4306f9ece8770d23bdf385/regex-2026.12.25-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:e4fd640810f2e04eb77d5270bcf592600c59e6c8399671f42d5ee92870f87da4" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/83/ce/1a0b5c88c996d166db366be8e0a6012a46919b36afef40cdad25acf7cb59/regex-2026.12.25-cp314-cp314-win32.whl", hash = "sha256:8b358fab974d167071f84beebf15a6b43a807d46d1cea06b5a8fcbbc548dda68" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/b0/3a/34c984d01174bcb7cf15a9df714ac54228e34ff1da959de4595fde3a26f5/regex-2026.12.25-cp314-cp314-win_amd64.whl", hash = "sha256:21dc4fb40325d31f3e7ed56722f8660e75e6f75c00f7a7abc58315b52be20ae2" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/20/3e/865383d4bc43934c4268e3df80a940e813461fe5030fddc22edc52acbafd/regex-2026.12.25-cp314-cp314-win_arm64.whl", hash = "sha256:09200e16032bef2808b421bc01167047dbdae40f1555d1c73d20854c34e9048b" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/18/b1/323287427a5d366385f49e7815b8665d0778845ec7617354473cc95c9835/regex-2026.12.25-cp314-cp314t-macosx_10_15_universal2.whl", hash = "sha256:40ba6a4a077c22d8443be45bb36881144458bfd7f2097e6e1f325c7f8198fda4" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/1b/5b/06b05d2b399b9c59f2b91366a30c5da2b6134d70e7634eac1731bea5038a/regex-2026.12.25-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:6ea3f9cad9d1e82c50c75fdddb8031161afba5d9bba2abebdb9c2b88b13f82fa" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/e6/c2/e09933b4c3aad544c02c8847efb7aa6c7479d571db384e53a69c65a960a6/regex-2026.12.25-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:c9f2bf9e928be9fb37a56b55738148376d3556c809e9a51ad14bd7a32c650a3a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3d/fc/83ea8b67fac26610604349838b43246e3f4cce08c869e19675016d6ec8a1/regex-2026.12.25-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d3da0ed87ecffafae8b98efb02340d0275bbcb870c4f2961c002e504819cf850" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/8f/b1/996d2eeb38b315e54990fad9f6c542908e5b22412fb559bd47c70f5cb471/regex-2026.12.25-cp314-cp314t-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:1cda0873f2e312d525836e9efd3cbb7c3af42ea06de95a8f832e904b132ab488" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/26/ef/80a44841bc42342a6137ed32877a89719f0d46f93a23c8946a75d6a7717a/regex-2026.12.25-cp314-cp314t-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:21ae1027a6329edd2ad4c0ad1e91070a111c10d537161f05398072258c5d42f5" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ca/d5/b80c208beb05e5c1b90e58581877f75872bb88ac643d3a2a89abe1dc6a00/regex-2026.12.25-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:287134b32950b71621fe0686c20ff843d15bf5db56f6ee6f02cf7f39ed013063" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/c2/1b/414c3d593a73cb1e4d4505760b9c0d6d96a278c7fffefaa23f7309bc5806/regex-2026.12.25-cp314-cp314t-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:420b66c352ccfca53ad2d9ca214f569b7e42c789ee5d2889aec7db656edab21f" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/a2/00/0a39839a492e09e9b211819a3d124529ca60da19b38ffcfcb2d03cfae223/regex-2026.12.25-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:9e512b998cd356c6d5a03f8dfc3fd9c5bf32794069807571b05b049830ff43e8" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/fa/ea/d4d2eaf3a793f91f98f1c7a6e724b52b0dcac2854df74b906859934a229e/regex-2026.12.25-cp314-cp314t-musllinux_1_2_ppc64le.whl", hash = "sha256:1e55a7b21797bbfc758cd63204875892fb5165e4152a4de78fc6dc3e3e05eea7" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3f/08/15f22d7266d506b5f93440c427bef6c0f870c509160a528dd27792d06fe9/regex-2026.12.25-cp314-cp314t-musllinux_1_2_riscv64.whl", hash = "sha256:e54aa235a82ed592deff35832b4fc86f260657b4f2f76f7489b4113a4c489668" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/dd/7e/0499880b8fdcd4eebfdb20268be2169d4859aec60cddcd613d99e9d0a294/regex-2026.12.25-cp314-cp314t-musllinux_1_2_s390x.whl", hash = "sha256:b97bb288f94ea7a1863e78af6c6ddf3c881b7f4472dd8562a4ec8b2955d0baef" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/7f/41/39bee2dab98540edac69127d73fa729272a667b2622359ccbf052443976b/regex-2026.12.25-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:b4a87f7427ed563ae0df173e03f0ef0e4ecf5e9e5530f1788d7ee03289bc3d50" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5b/a8/72672563d8f83fffa80e9d802e824aae4e3099ea3baeaab0b86f9c5208ca/regex-2026.12.25-cp314-cp314t-win32.whl", hash = "sha256:96ff9ebbd4da11b0350d238530f27c26eb9127da4eebcb516e3a582f11f97717" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/81/28/57e541467256165b9356cb85b9135dd3fb62f1ace8111c681cc5199b7aa3/regex-2026.12.25-cp314-cp314t-win_amd64.whl", hash = "sha256:ecc5f5e9ee5ebf11cfdbe04457d9ce52dd7ad2f52764473e2c02578f92caec3d" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/2c/f2/d1d00964d52b9d8ae0020aa4a24ba209a34821b2d9015073c560f3c576a5/regex-2026.12.25-cp314-cp314t-win_arm64.whl", hash = "sha256:a4220bc4b0fb56e7935643a4f2cb97c07865ae9d03d6c3729c16faa3897ea18a" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/90/15/120f30db1959b4c26e159578b48f308f24abda1c7dad57a2ef16c4b3db82/regex-2026.12.25-cp315-cp315-macosx_10_15_universal2.whl", hash = "sha256:577197194ae4695e523d52eecfa6aa7bd10d8d88a97778faf52b94e157993b36" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/8e/17/a7c6d8e9d156dfd1c3b61256b6178dfcee568a83c79f53c31f8e45a0b388/regex-2026.12.25-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:c28db27b06b17f092665125ea8a85e8e438467d7c4005790861c4b8c34552734" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/73/f2/b955cb98b6af71150841dd89595e0dfdd935e8d784fb1c6eddafcd7b38cc/regex-2026.12.25-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:9dbc2928e34fb58369cf6be6f9ed3d9e2e6905fbe15c0ed515e8352c49467a00" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/36/28/ddb2d3e1a869f98c9f7d0a4d88f0df667f6876d6b5600fe8f6454265024a/regex-2026.12.25-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:15c39d8506ab740aef99487064298f32481ac820b68ee0c720390862b71fd85e" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/c9/e3/26040ef26993837211016414fa264aecec65e664893e56bdf4390539e126/regex-2026.12.25-cp315-cp315-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:bc6e60c423bebc0f393272a6c08d0c96a0fe99ca0c3fa46e17a208d2a90c8c93" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/5f/4c/65144bb0fbd532d2dc9367720d9dc2037c50daf93be94c6d184f1ab896e4/regex-2026.12.25-cp315-cp315-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:b470316062a13f4b31ff163b376aca8841d691d5ed56d9424d2dc1a7bddb63d3" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ae/d9/aca3565d2cddd085027a255eded3c27a85470994edd589a53145b2fc0caf/regex-2026.12.25-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:f10e3821485615627623aa64708ad50f2f2d8cab77633193c16696b6c30f14ad" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/64/f3/7f13dc37d5b17ae3875333b9e52b8676b3cd398590e26f724dc3b5527cb7/regex-2026.12.25-cp315-cp315-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:e304ea84a00d7434733d6f9ccc04c176345312a10f37c626b45644a48d2eb881" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/6c/5f/a4a7eac5227fcceb29def0c5db5b8593466896a988f7a60da07dbadcd923/regex-2026.12.25-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:23865052733c8e6d386f143a3ceededde2ae88ab2b869fac9d9319d07b262041" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ed/18/f399a0ab28fef4d2fc763fea25ced450ab405f15cb079a9856a1b50be353/regex-2026.12.25-cp315-cp315-musllinux_1_2_ppc64le.whl", hash = "sha256:581581d9f8da90d0a8643c91544595594b20ae901c33b7dc1363f79c0b2cce34" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/76/2d/7a3750beca1e3f7b86b29622c74220500294f86b465788b226b0917f9d55/regex-2026.12.25-cp315-cp315-musllinux_1_2_riscv64.whl", hash = "sha256:ebafda89c69b163f17dfc199ee97b6ee7afeff8061436f55f5e8523cca4e3950" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3e/9b/15c060de17a65597b662dc5526366bfb2d290053ea383e65ba5299b5a646/regex-2026.12.25-cp315-cp315-musllinux_1_2_s390x.whl", hash = "sha256:6277dbd540f76ab057f381c4076ae0a5c0f6a48532a53db3e76f105e417a20d7" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/a9/7c/783901711494d58bfb53a993bf27632db1363063a7e5d90a1a561f00ae65/regex-2026.12.25-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:e54e2fb150372cfd90d50bc85cc7162041a6c2d2ef109362f3804f9e8cd599f2" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/1f/93/4be87efbcffa595eb27c2eeffbfed17454d2c5d29535e552c5fbd513d1d1/regex-2026.12.25-cp315-cp315-win32.whl", hash = "sha256:610f3fc86c03383039a75800e5f51da42449b5d72228c9b7259984ec7d2a824c" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/9d/e7/9d68b2d3892330585bd8813342ef531f3981dad89a25d701d7f6a45056a0/regex-2026.12.25-cp315-cp315-win_amd64.whl", hash = "sha256:080b9e86eb764aad7fd2613628e57a46b21a62a7fecd92930af8e5c5b9e840ae" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/89/03/e3b86a79d71b079397cf4d5d608def0235124f614255855ed453a58fd494/regex-2026.12.25-cp315-cp315-win_arm64.whl", hash = "sha256:dedcfbe632b0789347abb3ca2ced7de58df1159195aa213f9ec1f7c22aa6fbd9" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/74/c0/63a9a6a0f1e7271c1d64980b980daf7eb8ad31ffb4f03333fcbd3669ea00/regex-2026.12.25-cp315-cp315t-macosx_10_15_universal2.whl", hash = "sha256:dbde69fcda227c291d939c0e66d0f44593e9ebc9365a3004e27ad0d111e2e7e6" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/05/d3/eb0bb0d7445daddc312ddd30277b79aed19420a487695a5f777e3dd5c85d/regex-2026.12.25-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:be4741da3b7654783550384fcb144ca104e98de0ed5b0cc61aac729acd803f58" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/0c/73/b5206aeb05ed123dcf648c989acce3851d92854ee7694cc56602d5705c5d/regex-2026.12.25-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:426be2e048ae9ee2f596729501010a33fe74cd6276885c455d6f14eade3f6059" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/2e/bd/497c15274087474423806636c2af77335c16292c04319d92af55789207c2/regex-2026.12.25-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2c7019c20cd602d3afb7259993398ccea93e42eb430ab9b3ab00ff43ccf53376" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/67/0d/83524811cdd13ab145859414c21f67f220b81fddc90da899766b1ca6b2c5/regex-2026.12.25-cp315-cp315t-manylinux2014_ppc64le.manylinux_2_17_ppc64le.manylinux_2_28_ppc64le.whl", hash = "sha256:d27764ef266a0de8acbf71c49198ab01609624f94db2582e16e5bf2390913e88" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/3a/b4/712ddf95bb3afb8dcfd0e62cced41b95c8fc90c0464a5dcd42fb2a32d128/regex-2026.12.25-cp315-cp315t-manylinux2014_s390x.manylinux_2_17_s390x.manylinux_2_28_s390x.whl", hash = "sha256:1218cf683e5e0ea1ac21e42f69a255bae793a9f4cbfb320fbe748e411f6c6417" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/67/e1/6f061fa91dd6d53eb3cb790d3481686bd8471a7ecd50d5069e5f36fb5db9/regex-2026.12.25-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:a86448d7b854b8eba59fb908f8b48f144807e0edc3d1880e9b984a8122f11cc0" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/39/63/c105c27c5732c79eab6366049ddf4e4bf2cbd5e639e42be768f81c07bc99/regex-2026.12.25-cp315-cp315t-manylinux_2_31_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:a03b353faf4d7fe48a5d5b1a15c35b4f22e4b84d1941b7210c44836de39b4935" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/c1/8c/3787186a14fe3ef86858221551e5f59c97c6ed4c8d4ae731e304d316e36d/regex-2026.12.25-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:cfc13f785f5091beff4e64eafb7692fa2d574e346fd97a0fa7f1df7f1a824048" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/8c/9a/08f62e6da5e91a834562275dc4cc27936cb4bd9164427797c4acba24708f/regex-2026.12.25-cp315-cp315t-musllinux_1_2_ppc64le.whl", hash = "sha256:38f036993437f16752f66a0e9e1961c21af70daa9b9a05e850ea24c7fcfcc808" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/ec/b7/1be486b7d205e5aa76faf5f263861f7e57d76236b9d940fa7d551b96230e/regex-2026.12.25-cp315-cp315t-musllinux_1_2_riscv64.whl", hash = "sha256:043709e224930da9612d86d5421ecfc95ddcbcef94338f27f21b009fb2ce6528" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/52/00/6e14d6c5fcde04d3b07c605b6dd14ec66595d1c65538c7d61258d69dff51/regex-2026.12.25-cp315-cp315t-musllinux_1_2_s390x.whl", hash = "sha256:2088f960ef7c04b88f62c3fa516711df4564f21c7dae78fbab71b453b2bbf099" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/99/53/16629189051ebe6a97b67f2254399d9d81d56debd74c715615b03ffdec46/regex-2026.12.25-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:45747bfe82f4cb35ea98921b2d3cb20968ad5e0ff62c9387f66780d1ef75cf73" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/d5/a6/834f34416cf175e286c65c67f1c4cd36c2845031ebf85a5a46d5aba3c4b6/regex-2026.12.25-cp315-cp315t-win32.whl", hash = "sha256:364b20773bef94e85277dad0f04420150d1a6fa7c8716c2e4737b090a36cc5e4" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/dd/bd/93a68c105f9cc90562b11ae5cbb0e0862ca871794c22aca3220de7682536/regex-2026.12.25-cp315-cp315t-win_amd64.whl", hash = "sha256:f7753813dac414e83d05627d6b659da835fd5f92313562c1fb01d56c359b6d23" },
+    { url = "https://mirror.yandex.ru/pypi/web/packages/47/b5/a4e699d72f8ccbbb6c91b6d298abd106481b9df0465e8e157436da6b1be6/regex-2026.12.25-cp315-cp315t-win_arm64.whl", hash = "sha256:fa4e591a1761417d16798879cd438811d7097a48011f5212e8c933b41e44619a" },
+]
+
+[[package]]
 name = "rich"
 version = "15.0.0"
 source = { registry = "https://mirror.yandex.ru/pypi/web/simple/" }
@@ -1694,6 +1888,7 @@ dev = [
     { name = "aiosqlite" },
     { name = "babel" },
     { name = "beautifulsoup4" },
+    { name = "djlint" },
     { name = "faker" },
     { name = "granian", extra = ["pname", "reload"] },
     { name = "ipdb" },
@@ -1733,6 +1928,7 @@ dev = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "babel", specifier = ">=2.19.0" },
     { name = "beautifulsoup4", specifier = ">=4.15.0" },
+    { name = "djlint", specifier = ">=1.54.16" },
     { name = "faker", specifier = ">=40.0.0" },
     { name = "granian", extras = ["pname", "reload"], specifier = ">=2.8.8" },
     { name = "ipdb", specifier = ">=0.13.13" },

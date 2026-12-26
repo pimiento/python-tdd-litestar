@@ -23,6 +23,7 @@ dev = [
   "aiosqlite>=0.22.1",
   "babel>=2.19.0",
   "beautifulsoup4>=4.15.0",
+  "djlint>=1.54.16",
   "faker>=40.0.0",
   "granian[pname,reload]>=2.8.8",
   "ipdb>=0.13.13",

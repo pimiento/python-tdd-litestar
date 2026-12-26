@@ -27,7 +27,7 @@ jobs:
       - run: uv run tailwindcss_install
 
       - name: Run stress tests
-        run: SQLALCHEMY_LOG_LEVEL=INFO DEBUG_FLAG=true just stress 30 8989 15 --args="-v --gherkin-terminal-reporter -p no:sugar"
+        run: SQLALCHEMY_LOG_LEVEL=INFO DEBUG_FLAG=true just stress 30 --args="-v --gherkin-terminal-reporter -p no:sugar"
 
       - name: Upload junit results
         if: failure()

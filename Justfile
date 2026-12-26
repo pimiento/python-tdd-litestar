@@ -46,7 +46,10 @@ set unstable
 set shell := ["bash", "-c"]
 
 # Переменные
-port := env("PORT", "8000")
+# port по умолчанию пуст: реальный порт вычисляется лениво в рецептах
+# через _pick_port (первый свободный в 8000..9000, либо $PORT, если задан).
+port := ""
+wait_sec := "15"
 pytest_args := ""
 # Уровень логов SQLAlchemy (всё дерево логгеров sqlalchemy) для тестов.
 # WARNING (по умолчанию) — SQL не выводится; INFO/DEBUG — выводится.
@@ -74,6 +77,28 @@ export GRANIAN_RELOAD_PATHS := "app"
 export GRANIAN_RELOAD_IGNORE_DIRS := "app/tests"
 export GRANIAN_PROCESS_NAME := "tdd-todo"
 
+# Возвращает переданный p, если он непустой; иначе — первый свободный
+# TCP-порт в диапазоне 8000..9000, либо $PORT из окружения (если задан).
+# Вызывать ОДИН РАЗ в рецепте и сохранять в локальную переменную.
+_pick_port(p) := if p != "" { p } else {
+    `if [ -n "${PORT:-}" ]; then echo "$PORT"; else python3 - <<'PY'
+import socket
+for p in range(8000, 9001):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", p))
+        print(p)
+        break
+    except OSError:
+        continue
+    finally:
+        s.close()
+else:
+    raise SystemExit("no free port in 8000-9000")
+PY
+fi`
+}
+
 # Собирает дополнительные pytest-аргументы из ключей -k и -m.
 # Возвращает строку вида '-k expr -m marker ' (с завершающим пробелом,
 # если что-то добавлено), иначе пустую строку.
@@ -82,38 +107,44 @@ pytest_km(k, m) := \
     (if m != "" { "-m '" + m + "' " } else { "" })
 
 # Запуск проекта
-[arg("port", pattern='\d+', help="номер IP-порта")]
+[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
 [arg("app_env", pattern='\w+', help="значение APP_ENV")]
-run port=port app_env="prod": translate (css "minify")
-    @echo "LiteStar сервер запускается {{ PYTHONPATH }}"
-    @APP_ENV={{ app_env }} GRANIAN_PORT={{port}} {{granian}} --host localhost --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 &
-    @just sleep {{ port }}
+run port="" app_env="prod": translate (css "minify")
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    echo "LiteStar сервер запускается {{ PYTHONPATH }} (порт $P)"; \
+    APP_ENV={{ app_env }} GRANIAN_PORT="$P" {{granian}} --host localhost --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 & \
+    just sleep "$P"
 
 alias runserver := run
 alias r := run
 alias start := run
 
 [arg("wait", pattern='\d+', help="сколько допустимо ждать запуск сервера")]
-[arg("port", pattern='\d+', help="номер IP-порта")]
-test-run port=port wait="1": reset-test reset-func-test translate css && (css "minify")
-    @echo "LiteStar сервер запускается {{ PYTHONPATH }} (APP_ENV=func DEBUG_FLAG=true)"
-    @APP_ENV="func" DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} GRANIAN_PORT={{port}} {{granian}} --host 127.0.0.1 \
+[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+test-run port="" wait=wait_sec: reset-test reset-func-test translate css && (css "minify")
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    echo "LiteStar сервер запускается {{ PYTHONPATH }} (APP_ENV=func DEBUG_FLAG=true, порт $P)"; \
+    APP_ENV="func" DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} GRANIAN_PORT="$P" {{granian}} --host 127.0.0.1 \
       --interface asgi --no-ws --log-level=debug --access-log \
       --access-log-fmt '[%(time)s] %(addr)s "%(method)s %(path)s?%(query_string)s %(protocol)s" %(status)d %(dt_ms).3f' \
-      main:app > /dev/null &
-    @just sleep {{ port }} {{ wait }}
+      main:app > /dev/null & \
+    just sleep "$P" {{ wait }}
 
-debug port=port app_env="prod": translate
-    @echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}} DEBUG_FLAG=true)"
-    @echo "Запускаем слежение за стилями и переводами..."
-    @{{uvr}} tailwindcss -i {{css_src}} -o {{css_out}} --watch & \
+debug port="" app_env="prod": translate
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}} DEBUG_FLAG=true, порт $P)"; \
+    echo "Запускаем слежение за стилями и переводами..."; \
+    {{uvr}} tailwindcss -i {{css_src}} -o {{css_out}} --watch & \
     CSS_PID=$$!; \
     watchexec -w {{locales}} -e po --postpone -- \
         {{pybabel}} compile -D messages -d {{locales}} & \
     PO_PID=$$!; \
-    trap 'echo "Останавливаем сервер..."; kill $$CSS_PID $$PO_PID 2>/dev/null || true; just stop {{port}}; exit 0' INT TERM EXIT; \
+    trap 'echo "Останавливаем сервер..."; kill $$CSS_PID $$PO_PID 2>/dev/null || true; just stop "$P"; exit 0' INT TERM EXIT; \
     APP_ENV={{app_env}} DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL=INFO \
-    GRANIAN_RELOAD=true GRANIAN_PORT={{port}} \
+    GRANIAN_RELOAD=true GRANIAN_PORT="$P" \
     {{granian}} --host 127.0.0.1 --interface asgi --no-ws \
         --reload-ignore-patterns '.*\.po$' \
         --log-level=debug --access-log \
@@ -124,16 +155,20 @@ debug port=port app_env="prod": translate
 alias d := debug
 
 # Остановить проект
-stop port=port:
-    @echo 'Останавливаем сервер'
-    -@fuser -k {{ port }}/tcp
+stop port="":
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    echo "Останавливаем сервер на порту $P"; \
+    fuser -k "$P"/tcp || true
 
 alias stopserver := stop
 alias halt := stop
 
 # Информация о состоянии тестового LiteStar-сервера
-status port=port:
-    @fuser -u {{ port }}/tcp || echo "Сервер на порту {{ port }} не запущен"
+status port="":
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    fuser -u "$P"/tcp || echo "Сервер на порту $P не запущен"
 
 alias s := status
 
@@ -146,8 +181,8 @@ alias ch := check
 
 # Красиво подождать 5 секунд
 [arg("wait", pattern='\d+', help="Сколько допустимо ждать секунд до запуска сервера")]
-[arg("port", pattern='\d+', help="номер IP-порта")]
-sleep port=port wait="15":
+[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+sleep port="" wait=wait_sec:
     #!/usr/bin/env -S {{uvr}} --script
     # /// script
     # requires-python = ">=3.14"
@@ -157,27 +192,28 @@ sleep port=port wait="15":
     # ]
     # ///
     import math
+    import subprocess
     import sys
     import time
 
     import requests
     from rich.progress import track
 
+    PORT = {{ _pick_port(port) }}
     MAX = int({{ wait }})
     FREQ = 0.05
 
     for _ in track(range(math.ceil(MAX / FREQ)), description="Ожидаем запуск сервера:"):
         try:
-            res = requests.get("http://localhost:{{ port }}/статус-сервера", timeout=(2, 4))
+            res = requests.get(f"http://localhost:{PORT}/статус-сервера", timeout=(2, 4))
         except requests.exceptions.RequestException:
             time.sleep(FREQ)
             continue
         if res.ok:
             sys.exit(0)
         time.sleep(FREQ)
-    import subprocess
-    print("Ошибка! Не удалось дождаться запуска сервера на порту {{ port }}. Падаем с ошибкой 1")
-    subprocess.run(["just", "stop", "{{ port }}"], check=False)
+    print(f"Ошибка! Не удалось дождаться запуска сервера на порту {PORT}. Падаем с ошибкой 1")
+    subprocess.run(["just", "stop", str(PORT)], check=False)
     sys.exit(1)
 
 
@@ -185,9 +221,14 @@ sleep port=port wait="15":
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
-arg('port', pattern='\d+', help="номер IP-порта")]
-test port=port args=pytest_args k="" m="": (test-run port) && (stop port)
-    -SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} --port={{ port }} {{pytest_km(k, m)}}{{ args }}
+arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+test port="" args=pytest_args k="" m="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    P="{{ _pick_port(port) }}"
+    just test-run "$P"
+    trap 'just stop "$P"' EXIT
+    SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} --port="$P" {{pytest_km(k, m)}}{{ args }}
 
 alias tests := test
 alias t := test
@@ -196,9 +237,11 @@ alias t := test
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
-arg('port', pattern='\d+', help="номер IP-порта")]
-test-func port=port args=pytest_args k="" m="":
-    @just test {{ port }} --args="-v --gherkin-terminal-reporter -p no:sugar {{ args }}" -k "{{k}}" -m "{{ if m != "" { 'func and (' + m + ')' } else { 'func' } }}"
+arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+test-func port="" args=pytest_args k="" m="":
+    @set -euo pipefail; \
+    P="{{ _pick_port(port) }}"; \
+    just test "$P" --args="-v --gherkin-terminal-reporter -p no:sugar {{ args }}" -k "{{k}}" -m "{{ if m != "" { 'func and (' + m + ')' } else { 'func' } }}"
 
 alias func := test-func
 alias f := test-func
@@ -283,16 +326,22 @@ css *minify="":
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
-arg('port', pattern='\d+', help="номер IP-порта")]
-watch port=port args=pytest_args k="" m="": (test-run port) && (stop port)
-    -watchexec --shell bash --exts py,html,css,js,feature -i {{ css_out }} -- just css && {{pytest}} --port={{ port }} {{pytest_km(k, m)}}{{ args }}
+arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+watch port="" args=pytest_args k="" m="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    P="{{ _pick_port(port) }}"
+    just test-run "$P"
+    trap 'just stop "$P"' EXIT
+    watchexec --shell bash --exts py,html,css,js,feature -i {{ css_out }} -- \
+        just css && {{pytest}} --port="$P" {{pytest_km(k, m)}}{{ args }}
 
 alias w := watch
 
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m")]
-unit-watch port=port args=pytest_args k="" m="":
+unit-watch port="" args=pytest_args k="" m="":
     -APP_ENV="test" SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} watchexec --exts py,html -- {{pytest}} {{pytest_km(k, if m != "" { "unit and (" + m + ")" } else { "unit" })}}{{ args }}
 
 alias uw := unit-watch
@@ -300,14 +349,18 @@ alias wu := unit-watch
 
 # Стресс-прогон тестов N раз с junit-отчётами по каждому прогону
 [arg("runs", pattern='\d+', help="число прогонов"),
-arg('port', pattern='\d+', help="number of IP-port"),
+arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)"),
 arg('wait', pattern='\d+', help="сколько допустимо ждать запуск сервера"),
 arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m")]
-stress runs="10" port=port wait="10" args=pytest_args k="" m="": (test-run port wait) && (stop port)
+stress runs="10" port="" wait=wait_sec args=pytest_args k="" m="":
     #!/usr/bin/env bash
     set -euo pipefail
+
+    P="{{ _pick_port(port) }}"
+    just test-run "$P" {{ wait }}
+    trap 'just stop "$P"' EXIT
 
     PTD="pytest-stress"
     rm -rf "${PTD}"
@@ -315,23 +368,18 @@ stress runs="10" port=port wait="10" args=pytest_args k="" m="": (test-run port 
     fails=0
     greens=0
 
-    # Собираем -k/-m один раз: just-функция возвращает строку с завершающим
-    # пробелом, поэтому подстановка ${KM}{{ args }} не склеит токены.
     KM="{{pytest_km(k, m)}}"
 
     for i in $(seq 1 {{ runs }}); do
       just reset-test
 
-      # PYTHONUNBUFFERED — чтобы pytest писал в лог по мере выполнения,
-      # а не одним куском в конце. -v вместо -q — чтобы в логе были имена тестов.
       if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-           timeout 1800 {{_pytest}} --port={{ port }} -v ${KM}{{ args }} --notifier-off \
+           timeout 1800 {{_pytest}} --port="$P" -v ${KM}{{ args }} --notifier-off \
            --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
            ) > "${PTD}/stdout-run$i.log" 2>&1; then
         fails=$((fails+1))
         echo "=== прогон $i УПАЛ (${greens} | ${fails} | {{ runs }}) ==="
         grep -m1 'randomly-seed' "${PTD}/stdout-run$i.log" || true
-        # покажем хвост лога, чтобы сразу видеть причину
         tail -n 40 "${PTD}/stdout-run$i.log"
       else
         greens=$((greens+1))
@@ -354,8 +402,20 @@ translate-init:
 
 # рабочий цикл: извлечь -> обновить .po -> скомпилировать .mo
 translate:
-    @{{pybabel}} extract -F babel.cfg -o {{msg_pot}} app
-    @{{pybabel}} update -D messages -i {{msg_pot}} -d {{locales}}
+    @set -euo pipefail; \
+    tmp_pot="$(mktemp)"; \
+    trap 'rm -f "$tmp_pot"' EXIT; \
+    {{pybabel}} extract -F babel.cfg -o "$tmp_pot" app; \
+    \
+    if [ -f {{msg_pot}} ] && \
+       diff <(grep -v '^"POT-Creation-Date:' "$tmp_pot") \
+            <(grep -v '^"POT-Creation-Date:' {{msg_pot}}) >/dev/null; \
+    then \
+        echo "translate: no new strings, skipping update"; \
+    else \
+        cp "$tmp_pot" {{msg_pot}}; \
+        {{pybabel}} update -D messages -i {{msg_pot}} -d {{locales}}; \
+    fi
     @{{pybabel}} compile -D messages -d {{locales}}
 
 # Показать это сообщение

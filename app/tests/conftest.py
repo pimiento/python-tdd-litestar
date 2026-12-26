@@ -235,10 +235,13 @@ async def home_page_soup(home_page_html) -> BeautifulSoup:
 async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngine]:
     """Engine тестовой БД из TEST_DB_URL (один на процесс/worker).
 
-    Схема создаётся один раз (``create_all`` идемпотентен), а накопленные
-    ранее данные вычищаются. Дальше каждый тест работает в собственной
-    транзакции (см. ``async_session``), поэтому данные между тестами
-    не протекают.
+    Для не-SQLite БД (например, PostgreSQL) схему накатывают миграции в
+    ``TEST_DB_URL`` — движок подключается к той же базе, поэтому здесь её
+    только очищаем. Для SQLite движок работает с ОТДЕЛЬНЫМ производным
+    файлом (см. ниже), который миграции не трогают, поэтому схему создаём
+    сами (``create_all`` идемпотентен). Дальше каждый тест работает в
+    собственной транзакции (см. ``async_session``), поэтому данные между
+    тестами не протекают.
 
     Под xdist (``-n=auto``) каждый worker получает собственный файл SQLite:
     параллельные транзакции в одном файле упираются в ``database is locked``.
@@ -287,6 +290,13 @@ async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngi
             conn.exec_driver_sql("BEGIN")
 
     async with engine.begin() as conn:
+        if is_sqlite:
+            # SQLite-движок тестов работает с производным файлом
+            # (app-test-<worker>.sqlite), а миграции накатываются только в
+            # TEST_DB_URL (app-test.sqlite). Без этого схема в производном
+            # файле отсутствует и ``table.delete()`` падает с
+            # «no such table». create_all идемпотентен (checkfirst=True).
+            await conn.run_sync(Base.metadata.create_all)
         for table in reversed(Base.metadata.sorted_tables):
             await conn.execute(table.delete())
 

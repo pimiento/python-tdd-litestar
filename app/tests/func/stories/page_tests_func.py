@@ -1,15 +1,15 @@
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 
 import httpx
 import pytest
-from main import app
 from pytest_bdd import given, parsers, scenarios, then, when
-from selenium.common.exceptions import (NoSuchElementException,
-                                        StaleElementReferenceException,
-                                        TimeoutException, WebDriverException)
+from selenium.common.exceptions import (
+    StaleElementReferenceException,
+    TimeoutException,
+    WebDriverException,
+)
 from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from splinter.driver import DriverAPI
@@ -34,6 +34,9 @@ class _UserSession:
     def __init__(self, browser: DriverAPI, waiter: WebDriverWait) -> None:
         self.browser = browser
         self.waiter = waiter
+        # URL перед последним действием, которое могло сменить страницу
+        # (клик/отправка формы). Нужно для шага «адрес страницы не изменился».
+        self.before_url: str | None = None
 
 
 class Users:
@@ -66,7 +69,11 @@ class Users:
             browser = self._make_browser(name)
             session = _UserSession(
                 browser,
-                WebDriverWait(browser.driver, timeout=self._wait_seconds),
+                WebDriverWait(
+                    browser.driver,
+                    timeout=self._wait_seconds,
+                    poll_frequency=0.1,
+                ),
             )
             self._sessions[name] = session
         self.current = session
@@ -88,6 +95,11 @@ class Users:
     def reset_current(self) -> None:
         """Переключает контекст обратно на общий браузер."""
         self.current = self._default
+
+    @property
+    def default(self) -> _UserSession:
+        """Сессия общего браузера (для шагов без явного пользователя)."""
+        return self._default
 
 
 @pytest.fixture(scope="session")
@@ -111,6 +123,68 @@ def _user_parent(name: str) -> Callable[[], None]:
     return parent
 
 
+# id() браузеров, которым мы переопределяли Accept-Language. Нужен, чтобы
+# сбрасывать заголовок только у тех браузеров, где он реально менялся (иначе
+# на каждый тест зря дёргали бы CDP у всех браузеров сессии).
+_accept_language_overridden: set[int] = set()
+
+
+def _set_accept_language(browser: DriverAPI, lang: str) -> None:
+    """Задаёт Accept-Language браузера через CDP (Chrome).
+
+    Кука ``locale`` имеет приоритет над заголовком (см. ``app/i18n.py``),
+    поэтому локаль через Accept-Language работает, только когда кука не
+    выставлена — а перед каждым тестом мы её чистим.
+    """
+    driver = browser.driver
+    driver.execute_cdp_cmd("Network.enable", {})
+    driver.execute_cdp_cmd(
+        "Network.setExtraHTTPHeaders",
+        {"headers": {"Accept-Language": lang}},
+    )
+    _accept_language_overridden.add(id(browser))
+
+
+def _reset_accept_language(browser: DriverAPI) -> None:
+    """Снимает переопределение Accept-Language (возврат к значению из prefs)."""
+    driver = browser.driver
+    driver.execute_cdp_cmd("Network.enable", {})
+    driver.execute_cdp_cmd("Network.setExtraHTTPHeaders", {"headers": {}})
+    _accept_language_overridden.discard(id(browser))
+
+
+def _clear_browser_state(browser: DriverAPI) -> None:
+    """Чистит куки браузера; Accept-Language сбрасывает только если менялся.
+
+    Вызывается лениво — при первом использовании браузера в тесте (см. фикстуру
+    ``users``), а не у всех браузеров подряд. Так стоимость на тест
+    пропорциональна числу реально задействованных браузеров, а не их общему
+    количеству в сессии.
+
+    Куки чистим через CDP ``Network.clearBrowserCookies``: к моменту вызова
+    pytest-splinter уже увёл браузер на ``about:blank`` (см.
+    ``prepare_browser``), а WebDriver-овский ``cookies.delete_all()`` на
+    ``about:blank`` не удаляет куки домена приложения (или бросает
+    исключение). Из-за этого, например, кука ``locale`` протекала между
+    тестами и страница рендерилась не на том языке.
+    """
+    driver = browser.driver
+    try:
+        driver.execute_cdp_cmd("Network.enable", {})
+        driver.execute_cdp_cmd("Network.clearBrowserCookies", {})
+    except WebDriverException:
+        # Не Chrome / CDP недоступен — падаем на обычный (best-effort) способ.
+        try:
+            browser.cookies.delete_all()
+        except WebDriverException:
+            pass
+    if id(browser) in _accept_language_overridden:
+        try:
+            _reset_accept_language(browser)
+        except WebDriverException:
+            pass
+
+
 @pytest.fixture(scope="function")
 def users(
     request,
@@ -122,9 +196,17 @@ def users(
 ) -> Users:
     """Реестр пользователей для сценариев с несколькими браузерами."""
 
+    # Общий браузер переиспользуется между тестами — чистим его состояние
+    # в начале теста (pytest-splinter свою очистку делает no-op, см. выше).
+    _clear_browser_state(browser)
+
     def make_browser(name: str) -> DriverAPI:
         parent = _user_browser_parents.setdefault(name, _user_parent(name))
-        return browser_instance_getter(request, parent)
+        user_browser = browser_instance_getter(request, parent)
+        # Браузер пользователя тоже переиспользуется — чистим при первом
+        # обращении в этом тесте (а не у всех браузеров сессии сразу).
+        _clear_browser_state(user_browser)
+        return user_browser
 
     return Users(
         default_browser=browser,
@@ -206,6 +288,17 @@ def _build_url(
         return f"{resolved_name}{sep}{query}"
 
     return url_for(resolved_name, **resolved_params)
+
+
+def _visit_page(
+    session: _UserSession, url_for: Callable[..., str], page_name: str
+) -> None:
+    """Открывает страницу в сессии: имя/плейсхолдер или готовый URL."""
+    resolved = _resolve_placeholders(page_name, {"url_for": url_for})
+    if resolved.startswith(("http://", "https://", "/")):
+        session.browser.visit(resolved)
+    else:
+        session.browser.visit(url_for(resolved))
 
 
 @given(parsers.parse("я захожу на страницу {page_name}"))
@@ -334,47 +427,101 @@ def user_visits_page_w_params(
     users.login(user).browser.visit(url)
 
 
+# --- заход на страницу с локалью (Accept-Language) -------------------------
+# Определяем ПОСЛЕ общих шагов «... заходит на страницу ...»: их parse-паттерны
+# жадно поглощают «с локалью ...» в page_name, а pytest-bdd при неоднозначности
+# берёт последний зарегистрированный шаг. Поэтому более специфичные шаги
+# обязаны идти ниже.
+
+
+@given(parsers.parse("я захожу на страницу {page_name} с локалью {lang}"))
+@when(parsers.parse("я захожу на страницу {page_name} с локалью {lang}"))
+def get_page_with_locale(
+    users: Users, url_for: Callable[[str], str], page_name: str, lang: str
+):
+    """Заходит на страницу, выставив браузеру Accept-Language = lang.
+
+    Пример: «Допустим я захожу на страницу {{index}} с локалью en».
+    """
+    users.reset_current()
+    _set_accept_language(users.current.browser, lang)
+    _visit_page(users.current, url_for, page_name)
+
+
+@given(
+    parsers.parse(
+        "пользователь {user} заходит на страницу {page_name} с локалью {lang}"
+    ),
+)
+@given(parsers.parse("{user} заходит на страницу {page_name} с локалью {lang}"))
+@when(
+    parsers.parse(
+        "пользователь {user} заходит на страницу {page_name} с локалью {lang}"
+    ),
+)
+@when(parsers.parse("{user} заходит на страницу {page_name} с локалью {lang}"))
+def user_visits_page_with_locale(
+    users: Users,
+    url_for: Callable[[str], str],
+    user: str,
+    page_name: str,
+    lang: str,
+):
+    """Пользователь user заходит на страницу с Accept-Language = lang.
+
+    Пример: «Допустим Alice заходит на страницу {{index}} с локалью en».
+    """
+    session = users.login(user)
+    _set_accept_language(session.browser, lang)
+    _visit_page(session, url_for, page_name)
+
+
 # ============================================================
 #                        ШАГИ: WHEN
 # ============================================================
 
 
-def _click(waiter: WebDriverWait, elem_id: str) -> None:
+def _click(waiter: WebDriverWait, elem_id: str, session: _UserSession) -> None:
     """Кликает по элементу с id=elem_id и ждёт завершения навигации/обновления."""
+    session.before_url = session.browser.url
     element = waiter.until(EC.element_to_be_clickable((By.ID, elem_id)))
     element.click()
     # делаем timeout чтобы изменения успели примениться
     # TODO: улучшить для HTMX
     _wait_until_detached(waiter, element)
+    _wait_ready(waiter)
 
 
 @when(parsers.parse("я кликаю на элемент с id={elem_id}"))
 @given(parsers.parse("я кликаю на элемент с id={elem_id}"))
-def click_element_by_id(browser: DriverAPI, waiter: WebDriverWait, elem_id: str):
-    _click(waiter, elem_id)
+def click_element_by_id(users: Users, elem_id: str):
+    session = users.default
+    _click(session.waiter, elem_id, session)
 
 
 @when(parsers.parse("{user} кликает на элемент с id={elem_id}"))
 @given(parsers.parse("{user} кликает на элемент с id={elem_id}"))
 def user_clicks_element_by_id(users: Users, user: str, elem_id: str):
     session = users.get(user)
-    _click(session.waiter, elem_id)
+    _click(session.waiter, elem_id, session)
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
 @given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text}"))
 def enter_text_into_id(
-    browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
+    users: Users, elem_id: str, input_text: str
 ):
-    _enter_text(waiter, elem_id, input_text)
+    session = users.default
+    _enter_text(session.waiter, elem_id, input_text, session)
 
 
 @when(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text} без кавычек"))
 @given(parsers.parse("я ввожу в элемент с id={elem_id} текст {input_text} без кавычек"))
 def enter_quotted_text_into_id(
-    browser: DriverAPI, waiter: WebDriverWait, elem_id: str, input_text: str
+    users: Users, elem_id: str, input_text: str
 ):
-    _enter_text(waiter, elem_id, cleaner(input_text))
+    session = users.default
+    _enter_text(session.waiter, elem_id, cleaner(input_text), session)
 
 
 @when(
@@ -390,7 +537,7 @@ def enter_quotted_text_into_id(
 def user_enters_quotted_text(users: Users, user: str, elem_id: str, input_text: str):
     """Пользователь user вводит текст в поле своей сессии и отправляет форму."""
     session = users.get(user)
-    _enter_text(session.waiter, elem_id, cleaner(input_text))
+    _enter_text(session.waiter, elem_id, cleaner(input_text), session)
 
 
 def _set_window_size(browser, hor: int, vert: int) -> None:
@@ -430,7 +577,9 @@ def user_set_browser_size(users: Users, user: str, hor: int, vert: int):
     _set_window_size(session.browser, hor, vert)
 
 
-def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
+def _enter_text(
+    waiter: WebDriverWait, elem_id: str, text: str, session: _UserSession
+) -> None:
     """Вводит текст в поле и отправляет форму, дожидаясь смены страницы.
 
     ``element.submit()`` запускает навигацию асинхронно. Если сразу после него
@@ -439,10 +588,12 @@ def _enter_text(waiter: WebDriverWait, elem_id: str, text: str) -> None:
     следующий ``send_keys`` упадёт с StaleElementReferenceException. Поэтому
     явно ждём, пока элемент прежней страницы отсоединится от DOM.
     """
+    session.before_url = session.browser.url
     element = waiter.until(EC.presence_of_element_located((By.ID, elem_id)))
     element.send_keys(text)
     element.submit()
     _wait_until_detached(waiter, element)
+    _wait_ready(waiter)
 
 
 def _wait_until_detached(waiter: WebDriverWait, element) -> None:
@@ -465,6 +616,29 @@ def _wait_until_detached(waiter: WebDriverWait, element) -> None:
         return False
 
     waiter.until(_detached)
+
+
+def _wait_ready(waiter: WebDriverWait) -> None:
+    """Ждёт полной загрузки текущего документа (``document.readyState``).
+
+    Нужно после кликов/отправок формы, которые ведут на редирект (например,
+    переключение языка: ``/lang/{lang}`` → 302): без этого ``browser.url``
+    может вернуть промежуточный адрес ``/lang/...``, и проверка «адрес не
+    изменился» станет мигающей. Для HTMX-обновлений (без навигации) readyState
+    остаётся ``complete`` — ждать нечего.
+
+    Best-effort: если страница не успела догрузиться за таймаут, не падаем —
+    проверки адреса/контента всё равно дадут понятную ошибку.
+    """
+    try:
+        waiter.until(
+            lambda driver: driver.execute_script("return document.readyState")
+            == "complete"
+        )
+    except WebDriverException:
+        # TimeoutException — подкласс WebDriverException; во время навигации
+        # execute_script может кинуть «no such execution context».
+        pass
 
 
 # ============================================================
@@ -738,6 +912,33 @@ def check_urls_differ(users: Users, user_a: str, user_b: str):
         )
 
 
+def _assert_url_unchanged(session: _UserSession, who: str) -> None:
+    """Проверяет, что адрес сессии не изменился после последнего действия."""
+    if session.before_url is None:
+        raise AssertionError(
+            f"{_bdd_step_prefix()}Нечего сравнивать: перед этим не было действия, "
+            "которое могло сменить адрес (клик/отправка формы)"
+        )
+    now = session.browser.url
+    if now != session.before_url:
+        raise AssertionError(
+            f"{_bdd_step_prefix()}Адрес страницы изменился{who}: "
+            f"было {session.before_url!r}, стало {now!r}"
+        )
+
+
+@then(parsers.parse("адрес страницы не изменился"))
+def check_url_unchanged(users: Users):
+    """Адрес текущей страницы не изменился после последнего действия."""
+    _assert_url_unchanged(users.default, "")
+
+
+@then(parsers.parse("адрес страницы {user} не изменился"))
+def check_user_url_unchanged(users: Users, user: str):
+    """Адрес страницы пользователя не изменился после последнего действия."""
+    _assert_url_unchanged(users[user], f" у {user}")
+
+
 # ============================================================
 #                      ВСПОМОГАТЕЛЬНОЕ
 # ============================================================
@@ -882,7 +1083,7 @@ def _raw_attribute(el, attr_name: str) -> str | None:
     """
     try:
         html = el.get_attribute("outerHTML") or ""
-    except Exception:
+    except WebDriverException:
         return None
 
     # Ищем attr_name="..." или attr_name='...' или attr_name=value (без кавычек)
@@ -936,7 +1137,7 @@ def _check_attribute_equals(
         for el in elements:
             try:
                 html = el.get_attribute("outerHTML") or ""
-            except Exception:
+            except WebDriverException:
                 html = "<недоступен>"
             samples.append(html[:300])
 
@@ -1058,7 +1259,7 @@ def _check_element_visible(waiter: WebDriverWait, by, value) -> None:
                     return True
                 if el.is_displayed():
                     return True
-            except Exception:
+            except WebDriverException:
                 continue
         return False
 
@@ -1093,7 +1294,7 @@ def _check_element_not_visible(waiter: WebDriverWait, by, value) -> None:
                     continue
                 if el.is_displayed():
                     return False
-            except Exception:
+            except WebDriverException:
                 continue
         return True
 
@@ -1311,12 +1512,12 @@ def _find_all_in(waiter: WebDriverWait, parents, by, value, *, require: bool = T
         def _collect(scope):
             try:
                 items = scope.find_elements(by, value)
-            except Exception:
+            except WebDriverException:
                 items = []
             for el in items:
                 try:
                     key = el.id
-                except Exception:
+                except WebDriverException:
                     key = id(el)
                 if key in seen:
                     continue
@@ -1372,7 +1573,7 @@ def _check_visible_text(
                 try:
                     if el.is_displayed() and expected in el.text:
                         return el
-                except Exception:
+                except WebDriverException:
                     continue
             return False
 
@@ -1396,7 +1597,7 @@ def _check_visible_text(
                 else:
                     if el.is_displayed() and expected in (el.text or ""):
                         return el
-            except Exception:
+            except WebDriverException:
                 continue
         return False
 
@@ -1414,7 +1615,7 @@ def _check_visible_text(
                         "html": (el.get_attribute("outerHTML") or "")[:300],
                     }
                 )
-            except Exception:
+            except WebDriverException:
                 samples.append({"tag": "<недоступен>"})
 
         raise AssertionError(
@@ -1461,11 +1662,11 @@ def _check_source_text(browser: DriverAPI, elements, expected: str):
                     ),
                 }
             )
-        except Exception:
+        except WebDriverException:
             texts.append({"tag": "<недоступен>", "text": None})
         try:
             samples.append((el.get_attribute("outerHTML") or "")[:500])
-        except Exception:
+        except WebDriverException:
             samples.append("<недоступен>")
 
     raise AssertionError(
@@ -1505,7 +1706,7 @@ def _check_no_text(browser: DriverAPI, elements, expected: str):
                     if el.tag_name.lower() == "title"
                     else el.text
                 )
-            except Exception:
+            except WebDriverException:
                 text = None
             idx = html.find(expected)
             fragment = html[max(0, idx - 200) : idx + len(expected) + 200]
@@ -1643,7 +1844,7 @@ def page_checker(
     # Если среди правил есть отрицательная проверка текста ('нет текста ...'),
     # вложенные локаторы ищутся «мягко»: отсутствие совпадений (например, пустая
     # таблица без строк <tr>) — нормальный результат, а не ошибка.
-    has_negative_text = any(
+    any(
         _parse_negative_text(r.strip()) is not None
         for r in rules.split("→")
         if r.strip()

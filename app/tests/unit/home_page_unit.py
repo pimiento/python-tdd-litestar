@@ -1,11 +1,9 @@
-from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
-from controllers import IndexController, ListsController
-from db.list import List, ListRepository
-from db.todo import Todo, TodoRepository
+from controllers import IndexController
+from db import ListRepository, Todo, TodoRepository
 from litestar.response import Template
 
 
@@ -63,37 +61,6 @@ async def test_form_csrf(abadclient, home_page_url):
 async def test_post_csrf_403(abadclient, url_for):
     result = await abadclient.post(url_for("post_new_item"), headers={})
     assert result.status_code == 403
-
-
-async def test_two_saves_create_two_rows(
-    list_repository: ListRepository, todo_repository: TodoRepository, rand_text
-):
-    mylist = await list_repository.add(List())
-
-    # Создаём и сохраняем по одному: присвоение todo_list=mylist сразу
-    # кладёт Todo в mylist.todos (back_populates). Если держать в коллекции
-    # ещё не добавленный в сессию объект, flush первого Todo споткнётся о
-    # него с SAWarning «not in session, add operation along 'List.todos'…».
-    dto1 = Todo(text=rand_text(), todo_list=mylist)
-    obj1 = await todo_repository.add(dto1)
-
-    dto2 = Todo(text=rand_text(), todo_list=mylist)
-    obj2 = await todo_repository.add(dto2)
-
-    saved_list = await list_repository.get_one_or_none()
-    assert saved_list.id == mylist.id
-
-    assert obj1.id != obj2.id
-
-    rows = await todo_repository.list()
-    assert len(rows) == 2, await get_todos(todo_repository)
-    assert rows[0].text == dto1.text
-    assert rows[0].todo_list == mylist
-    assert rows[1].text == dto2.text
-    assert rows[1].todo_list == mylist
-
-    # Бонус: репозиторий умеет и счётчик
-    assert await todo_repository.count() == 2
 
 
 async def test_can_save_a_POST_request(

@@ -15,6 +15,13 @@ class IndexController(Controller):
     async def set_locale(
         self, lang: FromPath[str], next: FromQuery[str] = "/"
     ) -> Redirect:
+        # Защита от open redirect: возвращаемся только на локальный путь.
+        # Отбрасываем в "/" всё, что не начинается с "/", а также
+        # protocol-relative (//…) и его обход через обратный слэш (/\…):
+        # браузеры нормализуют "\" в "/", поэтому "/\evil.com" == "//evil.com".
+        normalized = next.replace("\\", "/")
+        if not normalized.startswith("/") or normalized.startswith("//"):
+            next = "/"
         response = Redirect(path=next)
         response.set_cookie(
             "locale", lang, path="/", max_age=60 * 60 * 24 * 365, samesite="lax"

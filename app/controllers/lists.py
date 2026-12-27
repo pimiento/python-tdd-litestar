@@ -1,13 +1,12 @@
-from typing import Annotated
+from typing import Annotated, ClassVar
 from uuid import UUID
 
 from db.list import List, ListRepository
-from db.todo import Todo, TodoReadDTO, TodoRepository, TodoWrite
+from db.todo import Todo, TodoRepository, TodoWrite
 from litestar import Controller, Request, get, post
-from litestar.datastructures import FormMultiDict
 from litestar.di import NamedDependency, Provide
 from litestar.enums import RequestEncodingType
-from litestar.params import Body, FromPath, URLEncodedBody
+from litestar.params import Body, FromPath
 from litestar.response import Redirect, Template
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,7 +27,7 @@ async def provide_list_repository(
 class ListsController(Controller):
 
     path: str = "/lists"
-    dependencies = {
+    dependencies: ClassVar[dict[str, Provide]] = {
         "todo_repository": Provide(provide_todo_repository),
         "list_repository": Provide(provide_list_repository),
     }

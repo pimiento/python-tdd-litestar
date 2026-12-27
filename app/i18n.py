@@ -1,15 +1,15 @@
 import gettext
 from contextvars import ContextVar
-from pathlib import Path
+from typing import ClassVar
 
+from config import LOCALES_DIR
 from litestar.connection import Request
 from litestar.enums import ScopeType
 from litestar.middleware import ASGIMiddleware
 from litestar.types import ASGIApp, Receive, Scope, Send
 
-from config import LOCALES_DIR
-
 LOCALES = ("ru", "en")
+LOCALES = {"ru": "ru", "ru_RU": "ru", "en": "en", "en_US": "en", "en_GB": "en"}
 DEFAULT_LOCALE = "ru"
 
 _catalogs: dict[str, gettext.NullTranslations] = {}
@@ -46,26 +46,36 @@ def locale() -> str:
     return _current_locale.get()
 
 
+def N_(message: str) -> str:
+    """Помечает строку для извлечения переводов (аналог ``gettext_noop``).
+
+    Возвращает строку без изменений. Нужна для строк, которые нельзя
+    перевести в момент создания (нет запроса/локали), но которые нужно
+    увидеть ``pybabel extract``. Фактический перевод делает ``_`` (в шаблонах,
+    см. ``install_gettext_callables``) или ``gettext`` уже в момент запроса.
+
+    Пример: ``return (False, N_("элемент списка не может быть пустым"))`` —
+    ``pybabel`` извлечёт строку, а шаблон переведёт её по текущей локали.
+    """
+    return message
+
+
 def resolve_locale(request: Request) -> str:
     cookie = request.cookies.get("locale")
-    print("LOCALES: ", LOCALES)
-    print("COOKIE: ", cookie)
     if cookie in LOCALES:
-        return cookie
-    print("PARAM: ", request.query_params.get("lang"))
+        return LOCALES[cookie]
     if request.query_params.get("lang") in LOCALES:
-        return request.query_params["lang"]
+        return LOCALES[request.query_params["lang"]]
     header = request.headers.get("accept-language", "")
-    print("HEADER: ", header)
     for part in header.split(","):
         code = part.split(";")[0].strip().split("-")[0]
         if code in LOCALES:
-            return code
+            return LOCALES[code]
     return DEFAULT_LOCALE
 
 
 class LocaleMiddleware(ASGIMiddleware):
-    scopes = {ScopeType.HTTP}
+    scopes: ClassVar[set[ScopeType]] = {ScopeType.HTTP}
 
     async def handle(
         self, scope: Scope, receive: Receive, send: Send, next_app: ASGIApp

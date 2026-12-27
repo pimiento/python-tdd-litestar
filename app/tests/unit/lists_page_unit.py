@@ -1,9 +1,7 @@
 import uuid
-from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-import pytest
 from controllers import ListsController
 from db import List, ListRepository, Todo, TodoRepository
 from httpx import AsyncClient
@@ -12,16 +10,6 @@ from litestar.response import Template
 
 async def get_todos(todo_repository):
     return [t.text for t in await todo_repository.get_many()]
-
-
-@pytest.fixture(scope="function")
-async def todo_repository(async_session) -> TodoRepository:
-    return TodoRepository(session=async_session)
-
-
-@pytest.fixture(scope="function")
-async def list_repository(async_session) -> ListRepository:
-    return ListRepository(session=async_session)
 
 
 async def test_renders_input(home_page_soup):
@@ -112,3 +100,11 @@ async def test_redirects_to_list_view(
     assert "Location" in response.headers
     redirect_url: str = response.headers["Location"]
     assert redirect_url == url_for("lists", list_id=correct_list.id)
+
+
+async def test_invalid_list_items_arent_saved(
+    aclient, url_for, todo_repository, list_repository
+):
+    await aclient.post(url_for("post_new_item"), data={"item_text": ""})
+    assert (await list_repository.count()) == 0
+    assert (await todo_repository.count()) == 0

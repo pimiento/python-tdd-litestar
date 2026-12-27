@@ -1,11 +1,22 @@
 import os
-from pathlib import Path
 from typing import Any, cast
 
 from advanced_alchemy.config import AsyncSessionConfig
-from advanced_alchemy.extensions.litestar import (SQLAlchemyAsyncConfig,
-                                                  SQLAlchemyPlugin)
-from litestar import Litestar, MediaType, get
+from advanced_alchemy.extensions.litestar import SQLAlchemyAsyncConfig, SQLAlchemyPlugin
+
+# импортируем константы
+from config import (
+    CSRF_SECRET,
+    DEBUG_FLAG,
+    SQLALCHEMY_LOG_LEVEL,
+    STATIC_DIR,
+    TEMPLATES_DIR,
+)
+from controllers import HealthController, IndexController, ListsController
+from db.base import Base
+from db.config import get_database_url
+from i18n import LocaleMiddleware, _current, locale
+from litestar import Litestar, MediaType, Request, get
 from litestar.config.csrf import CSRFConfig
 from litestar.di import Provide
 from litestar.logging import LoggingConfig
@@ -14,14 +25,6 @@ from litestar.plugins.jinja import JinjaTemplateEngine
 from litestar.response import Redirect
 from litestar.static_files import create_static_files_router
 from litestar.template.config import TemplateConfig
-
-# импортируем константы
-from config import (APP_DIR, BASE_DIR, CSRF_SECRET, DEBUG_FLAG,
-                    SQLALCHEMY_LOG_LEVEL, STATIC_DIR, TEMPLATES_DIR)
-from controllers import HealthController, IndexController, ListsController
-from db.base import Base
-from db.config import get_database_url
-from i18n import LocaleMiddleware, _current, locale
 
 # Уровень логирования всего дерева логгеров ``sqlalchemy`` (и драйвера
 # ``aiosqlite``). SQLAlchemy пишет сами SQL-запросы на уровне INFO, события
@@ -43,15 +46,21 @@ def static(name: str, t: str | None = None) -> str:
     return prefix + name
 
 
-def static(name: str, t: str | None = None) -> str:
-    if t is None:
-        assert "." in name, f"Некорректное имя файла: {name}"
-        t = name.rsplit(".", 1)[-1].lower()
-        if t in ["png", "svg", "ico", "jpeg", "jpg", "gif", "webp"]:
-            t = "img"
-    assert t in ["css", "js", "img"], f"wrong type-name {t}"
-    prefix: str = "/static/" + t + "/"
-    return prefix + name
+def current_path(request: Request) -> str:
+    """Путь текущего запроса с сохранением завершающего слэша и query-строки.
+
+    Litestar нормализует ``scope['path']`` (срезает завершающий слэш), из-за
+    чего ``request.url.path`` для ``/lists/<id>/`` даёт ``/lists/<id>``.
+    Исходный путь лежит в ``scope['raw_path']``. Берём декодированный путь
+    (``request.url.path``), чтобы не получить двойное percent-кодирование, и
+    лишь восстанавливаем срезанный слэш.
+    """
+    path = request.url.path
+    raw = request.scope.get("raw_path")
+    if raw and raw.decode(errors="ignore").endswith("/") and not path.endswith("/"):
+        path += "/"
+    query = request.url.query
+    return f"{path}?{query}" if query else path
 
 
 @get("/favicon.ico", name="favicon", media_type=MediaType.HTML, exclude_from_csrf=True)
@@ -114,6 +123,7 @@ def create_app(db_session_provider=None) -> Litestar:
         _globals["img_dir"] = "static/img"
         _globals["static"] = static
         _globals["locale"] = locale
+        _globals["current_path"] = current_path
 
     template_engine = JinjaTemplateEngine
     template_config: TemplateConfig = TemplateConfig(
@@ -122,20 +132,20 @@ def create_app(db_session_provider=None) -> Litestar:
         engine_callback=configure_jinja_engine,
     )
     session_config = CookieBackendConfig(secret=os.environ["SESSION_SECRET"].encode())
-    app_kwargs: dict = dict(
-        route_handlers=[
+    app_kwargs: dict = {
+        "route_handlers": [
             IndexController,
             HealthController,
             ListsController,
             favicon,
             create_static_files_router(path="/static", directories=[STATIC_DIR]),
         ],
-        middleware=[session_config.middleware, LocaleMiddleware()],
-        csrf_config=csrf_config,
-        logging_config=logging_config,
-        template_config=template_config,
-        debug=DEBUG_FLAG,
-    )
+        "middleware": [session_config.middleware, LocaleMiddleware()],
+        "csrf_config": csrf_config,
+        "logging_config": logging_config,
+        "template_config": template_config,
+        "debug": DEBUG_FLAG,
+    }
     if db_session_provider is not None:
         app = Litestar(
             **app_kwargs,

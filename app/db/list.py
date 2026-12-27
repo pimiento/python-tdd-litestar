@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 class List(Base):
     __tablename__ = "lists"
 
-    todos: Mapped[list["Todo"]] = relationship(
+    todos: Mapped[list[Todo]] = relationship(
         back_populates="todo_list",
         cascade="all, delete-orphan",
     )

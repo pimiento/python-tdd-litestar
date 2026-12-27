@@ -11,9 +11,15 @@ from collections.abc import Sequence
 
 import advanced_alchemy
 import sqlalchemy as sa
-from advanced_alchemy.types import (GUID, ORA_JSONB, DateTimeUTC,
-                                    EncryptedString, EncryptedText, JsonB,
-                                    StoredObject)
+from advanced_alchemy.types import (
+    GUID,
+    ORA_JSONB,
+    DateTimeUTC,
+    EncryptedString,
+    EncryptedText,
+    JsonB,
+    StoredObject,
+)
 from alembic import op
 
 sa.GUID = GUID

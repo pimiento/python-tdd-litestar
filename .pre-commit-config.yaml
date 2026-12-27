@@ -1,4 +1,11 @@
 ---
+default_stages: [pre-commit]
+
+default_install_hook_types:
+  - pre-commit
+  - post-merge
+
+# ── Внешние хуки ────────────────────────────────
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
@@ -8,6 +15,7 @@ repos:
       - id: check-yaml            # синтаксис yaml
       - id: check-added-large-files
 
+  # ── Хуки на pre-commit ──────────────────────────
   - repo: local
     hooks:
       - id: ruff-check
@@ -16,19 +24,58 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+
       - id: html-check
         name: validate html(jinja2) files
-        entry: djlint
+        entry: uv run djlint
         language: system
         args: [--lint, --profile=jinja]
         files: '^app/templates/.*\.(html|jinja|j2)$'
+
       - id: justfile-check
         name: justfile parse & dry-run
-        entry: bash -c 'just --evaluate && just -n test && just css && just translate'
+        entry: just --dry-run
         language: system
         files: '(?i)^justfile$'
+        pass_filenames: false
+
       - id: wrkflw-workflows
         name: validate gitea workflows
         entry: wrkflw validate
         language: system
         files: '^\.gitea/workflows/.*\.ya?ml$'
+
+      - id: pytest-marker-check
+        name: Проверка регистрации pytest маркеров
+        entry: >
+           uv run pytest
+           app/tests/meta/test_pytest_marker_registration.py
+           -q
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: run-tests-before-commit
+        name: run tests before commit
+        entry: ./hooks/ask-tests.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        verbose: true
+
+      # ── Хуки на post-merge ──────────────────────────
+      - id: reinstall-pre-commit
+        name: reinstall pre-commit hooks after config update
+        entry: ./hooks/install-pre-commit.sh
+        language: system
+        stages: [post-merge]
+        always_run: true
+
+      - id: run-tests-after-pull
+        name: run tests after pull
+        entry: ./hooks/ask-tests.sh
+        language: system
+        stages: [post-merge]
+        pass_filenames: false
+        always_run: true
+        verbose: true

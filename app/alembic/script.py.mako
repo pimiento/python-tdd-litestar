@@ -7,7 +7,6 @@ Create Date: ${create_date}
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
 import advanced_alchemy
 ${imports if imports else ""}
@@ -21,6 +20,7 @@ from advanced_alchemy.types import (
     EncryptedText,
     StoredObject,
 )
+from alembic import op
 
 sa.GUID = GUID
 sa.DateTimeUTC = DateTimeUTC

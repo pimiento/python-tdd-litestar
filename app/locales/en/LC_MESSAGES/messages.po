@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-25 14:31+0500\n"
+"POT-Creation-Date: 2026-12-27 09:40+0500\n"
 "PO-Revision-Date: 2026-12-25 11:14+0500\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -17,6 +17,14 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#: app/db/base.py:27
+msgid "Ошибка валидации"
+msgstr "Validation error"
+
+#: app/db/todo.py:58
+msgid "элемент списка не может быть пустым"
+msgstr "You can't have an empty list item"
 
 #: app/templates/base.html:4
 msgid "списки To-Do"
@@ -34,19 +42,18 @@ msgstr "a To-Do list"
 msgid "Список дел, чего бы человек хотел сделать в ближайшее время"
 msgstr "A personal To-Do list to control what you would like to do"
 
-#: app/templates/base.html:22
+#: app/templates/base.html:26
 msgid "Выбор языка"
 msgstr "Language selector"
 
-#: app/templates/lists/index.html:11
+#: app/templates/lists/index.html:10
 msgid "Создать новый список To-Do"
 msgstr "Start a new To-Do list"
 
-#: app/templates/lists/index.html:19
+#: app/templates/lists/index.html:23
 msgid "Введите to-do элемент"
 msgstr "Enter a to-do item"
 
 #: app/templates/lists/lists.html:5
 msgid "Твой список To-Do"
 msgstr "Your To-Do list"
-

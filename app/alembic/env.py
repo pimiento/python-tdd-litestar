@@ -25,11 +25,14 @@ from sqlalchemy import engine_from_config, pool
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-# Корень проекта добавляем в sys.path, чтобы `app.*` импортировался
-# независимо от текущей рабочей директории.
+# Корень проекта и каталог приложения добавляем в sys.path, чтобы `app.*`
+# и `db`/`controllers`/`main` импортировались независимо от текущей
+# рабочей директории.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+APP_DIR = PROJECT_ROOT / "app"
+for _path in (str(APP_DIR), str(PROJECT_ROOT)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
 # Подхватываем .env, чтобы не зависеть от того, кто и как запускает alembic.
 load_dotenv(PROJECT_ROOT / ".env")
@@ -37,7 +40,15 @@ load_dotenv(PROJECT_ROOT / ".env")
 # Импортируем пакет db целиком: его __init__ реэкспортирует модели, поэтому
 # они регистрируются в Base.metadata (иначе autogenerate предложит удалить
 # существующие таблицы вместо создания новых).
-from app.db import Base
+#
+# ВАЖНО: имя пакета должно совпадать с тем, под которым модели импортирует
+# само приложение (``db``), иначе модели загрузятся второй раз под другим
+# именем (``app.db``). У advanced_alchemy общий orm_registry/MetaData, поэтому
+# повторная регистрация падает с «Table ... is already defined». Это особенно
+# важно, когда миграции накатываются in-process из тестов: там ``db`` уже
+# импортирован приложением, и повторный импорт под именем ``app.db`` ломает
+# metadata.
+from db import Base
 
 # Это объект Config из alembic.ini / pyproject.toml.
 config = context.config
@@ -54,6 +65,14 @@ target_metadata = Base.metadata
 
 def get_database_url() -> str:
     """Возвращает URL БД в зависимости от APP_ENV."""
+    # Явно переданный URL имеет приоритет. Так тесты (см.
+    # ``app/tests/conftest.py``) накатывают миграции на собственную
+    # производную БД (например, отдельный SQLite-файл воркера), а не на
+    # TEST_DB_URL/FUNC_TEST_DB_URL/PROD_DB_URL из ``APP_ENV``.
+    override = config.attributes.get("sqlalchemy_url")
+    if override:
+        return str(override)
+
     app_env = os.getenv("APP_ENV", "prod").strip().lower()
     if app_env == "test":
         key = "TEST_DB_URL"

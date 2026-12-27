@@ -6,9 +6,10 @@ Revises: c815eb57e99c
 Create Date: 2026-12-17 12:18:48.466005
 
 """
+
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timezone
+from datetime import datetime
 
 import advanced_alchemy
 import sqlalchemy as sa
@@ -32,8 +33,8 @@ sa.EncryptedText = EncryptedText
 sa.StoredObject = StoredObject
 
 # revision identifiers, used by Alembic.
-revision: str = '13a5a937cf5f'
-down_revision: str | Sequence[str] | None = 'c815eb57e99c'
+revision: str = "13a5a937cf5f"
+down_revision: str | Sequence[str] | None = "c815eb57e99c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -45,14 +46,16 @@ def upgrade() -> None:
     # 1. Добавляем колонку как NULLABLE: существующие строки в ``todos``
     #    не сломаются (в batch-режиме SQLite таблица пересоздаётся, поэтому
     #    NOT NULL без server_default ронял бы апгрейд на непустой БД).
-    with op.batch_alter_table('todos', schema=None) as batch_op:
+    with op.batch_alter_table("todos", schema=None) as batch_op:
         batch_op.add_column(
-            sa.Column('list_id', advanced_alchemy.types.guid.GUID(length=16), nullable=True)
+            sa.Column(
+                "list_id", advanced_alchemy.types.guid.GUID(length=16), nullable=True
+            )
         )
         batch_op.create_foreign_key(
-            batch_op.f('fk_todos_list_id_lists'), 'lists', ['list_id'], ['id']
+            batch_op.f("fk_todos_list_id_lists"), "lists", ["list_id"], ["id"]
         )
-        batch_op.create_index(batch_op.f('ix_todos_list_id'), ['list_id'])
+        batch_op.create_index(batch_op.f("ix_todos_list_id"), ["list_id"])
 
     # 2. Бэкфилл «бесхозных» todos. Используем Core-таблицы с типом GUID,
     #    чтобы драйвер сам преобразовал UUID в нужный формат:
@@ -65,12 +68,19 @@ def upgrade() -> None:
     lists = sa.table(
         "lists",
         sa.column("id", advanced_alchemy.types.guid.GUID(length=16)),
-        sa.column("created_at", advanced_alchemy.types.datetime.DateTimeUTC(timezone=True)),
-        sa.column("updated_at", advanced_alchemy.types.datetime.DateTimeUTC(timezone=True)),
+        sa.column(
+            "created_at", advanced_alchemy.types.datetime.DateTimeUTC(timezone=True)
+        ),
+        sa.column(
+            "updated_at", advanced_alchemy.types.datetime.DateTimeUTC(timezone=True)
+        ),
     )
 
     has_orphans = bind.execute(
-        sa.select(sa.literal(1)).select_from(todos).where(todos.c.list_id.is_(None)).limit(1)
+        sa.select(sa.literal(1))
+        .select_from(todos)
+        .where(todos.c.list_id.is_(None))
+        .limit(1)
     ).first()
 
     if has_orphans:
@@ -78,7 +88,7 @@ def upgrade() -> None:
         if list_id is None:
             # Списков ещё нет — создаём «единственный список».
             list_id = uuid.uuid4()
-            now = datetime.now(timezone.utc)
+            now = datetime.now(datetime.UTC)
             bind.execute(
                 lists.insert().values(id=list_id, created_at=now, updated_at=now)
             )
@@ -87,13 +97,15 @@ def upgrade() -> None:
         )
 
     # 3. Теперь, когда NULL-значений не осталось, делаем колонку NOT NULL.
-    with op.batch_alter_table('todos', schema=None) as batch_op:
-        batch_op.alter_column('list_id', nullable=False)
+    with op.batch_alter_table("todos", schema=None) as batch_op:
+        batch_op.alter_column("list_id", nullable=False)
 
 
 def downgrade() -> None:
     """Downgrade schema."""
-    with op.batch_alter_table('todos', schema=None) as batch_op:
-        batch_op.drop_index(batch_op.f('ix_todos_list_id'))
-        batch_op.drop_constraint(batch_op.f('fk_todos_list_id_lists'), type_='foreignkey')
-        batch_op.drop_column('list_id')
+    with op.batch_alter_table("todos", schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f("ix_todos_list_id"))
+        batch_op.drop_constraint(
+            batch_op.f("fk_todos_list_id_lists"), type_="foreignkey"
+        )
+        batch_op.drop_column("list_id")

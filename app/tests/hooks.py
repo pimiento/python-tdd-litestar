@@ -1,5 +1,7 @@
 from contextvars import ContextVar
 
+import pytest
+
 _current_step: ContextVar[dict | None] = ContextVar("bdd_current_step", default=None)
 
 

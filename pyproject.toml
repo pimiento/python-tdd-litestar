@@ -163,7 +163,7 @@ markers = [
 python_classes = ["Test*"]
 python_files = ["*_func.py", "*_unit.py"]
 python_functions = ["test_*"]
-pythonpath = ["."]
+pythonpath = ["app"]
 testpaths = ["app/tests/unit", "app/tests/func"]
 asyncio_mode = "auto"
 

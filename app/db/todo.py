@@ -1,9 +1,10 @@
 import uuid
 from typing import TYPE_CHECKING, Annotated
 
+from i18n import N_
 from litestar.dto import DTOConfig
 from litestar.plugins.sqlalchemy import SQLAlchemyDTO, repository
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, BaseStruct
@@ -17,7 +18,11 @@ class Todo(Base):
 
     text: Mapped[str] = mapped_column(String, nullable=False)
     list_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lists.id"), nullable=False)
-    todo_list: Mapped["List"] = relationship(back_populates="todos")
+    todo_list: Mapped[List] = relationship(back_populates="todos")
+
+    __table_args__ = (
+        CheckConstraint("length(text) >= 1", name="ck_todos_text_not_empty"),
+    )
 
 
 class TodoRepository(repository.SQLAlchemyAsyncRepository[Todo]):
@@ -48,7 +53,9 @@ class TodoWrite(BaseStruct):
     def validate_item_text(self) -> tuple[bool, str | None]:
         item_text = self.item_text.strip()
         if not item_text:
-            return (False, "элемент списка не может быть пустым")
+            # N_ помечает строку для pybabel; перевод сделает шаблон
+            # ({{ _(errors[name]) }}) по текущей локали запроса.
+            return (False, N_("элемент списка не может быть пустым"))
         return (True, None)
 
     @property

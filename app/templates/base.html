@@ -18,13 +18,17 @@
     {# Закреплённый header: всегда сверху, z-50 — поверх контента #}
     <header class="fixed top-0 inset-x-0 z-50 h-14 bg-gray-200 backdrop-blur border-b border-gray-300">
       <div class="flex h-full w-full items-center justify-end px-4">
+        {# Текущий путь (+query) для возврата после смены языка. #}
+        {# url_for() в Litestar умеет только path-параметры, поэтому query #}
+        {# собираем вручную, иначе next теряется и редирект уходит на "/". #}
+        {% set locale_next = current_path(request) %}
         <div class="inline-flex items-center rounded-lg border border-gray-300 bg-white p-0.5 text-sm font-medium shadow-sm"
           role="group" aria-label="{% trans %}Выбор языка{% endtrans %}" id="id_language_select">
-          <a href="{{ url_for('set_locale', lang='ru', next=request.url) }}"
+          <a href="{{ url_for('set_locale', lang='ru') }}?next={{ locale_next | urlencode }}"
 	    class="rounded-md px-3 py-1.5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 	    aria-current="page"
 	    id="id_language_select_ru">ru</a>
-	  <a href="{{ url_for('set_locale', lang='en', next=request.url) }}"
+	  <a href="{{ url_for('set_locale', lang='en') }}?next={{ locale_next | urlencode }}"
 	    class="rounded-md px-3 py-1.5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 	    id="id_language_select_en">en</a>
         </div>

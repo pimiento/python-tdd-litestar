@@ -13,4 +13,4 @@ from .base import Base
 from .list import List, ListRepository
 from .todo import Todo, TodoReadDTO, TodoRepository
 
-__all__ = ["Base", "List", "ListRepository", "Todo", "TodoRepository"]
+__all__ = ["Base", "List", "ListRepository", "Todo", "TodoReadDTO", "TodoRepository"]

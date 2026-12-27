@@ -1,5 +1,6 @@
 import msgspec
 from advanced_alchemy.base import UUIDv7AuditBase
+from i18n import N_
 
 
 # Создаём свой базовый класс, чтобы все модели использовали один MetaData
@@ -23,6 +24,6 @@ class BaseStruct(msgspec.Struct):
 
             ok, msg = method()
             if not ok:
-                errors[field] = msg or "Ошибка валидации"
+                errors[field] = msg or N_("Ошибка валидации")
 
         return errors

@@ -121,9 +121,12 @@ alias runserver := run
 alias r := run
 alias start := run
 
+# Стартует живой сервер функциональных тестов (приводит FUNC_TEST_DB_URL к head).
+# Полный сброс схемы не нужен: записи вычищает `clean_live_db` перед каждым
+# тестом, а alembic upgrade head идемпотентен.
 [arg("wait", pattern='\d+', help="сколько допустимо ждать запуск сервера")]
 [arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-test-run port="" wait=wait_sec: reset-test reset-func-test translate css && (css "minify")
+test-run port="" wait=wait_sec: migrate-func-test translate css && (css "minify")
     @set -euo pipefail; \
     P="{{ _pick_port(port) }}"; \
     echo "LiteStar сервер запускается {{ PYTHONPATH }} (APP_ENV=func DEBUG_FLAG=true, порт $P)"; \
@@ -218,18 +221,26 @@ sleep port="" wait=wait_sec:
     sys.exit(1)
 
 
-# Запуск тестов
+# Запуск тестов. С флагом -p — параллельно (xdist: сервер и БД на каждый воркер).
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
+arg("sequential", short, value="1", help="последовательный прогон без xdist"),
 arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-test port="" args=pytest_args k="" m="":
+test port="" sequential="" args=pytest_args k="" m="":
     #!/usr/bin/env bash
     set -euo pipefail
     P="{{ _pick_port(port) }}"
-    just test-run "$P"
-    trap 'just stop "$P"' EXIT
-    SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} --port="$P" {{pytest_km(k, m)}}{{ args }}
+    if [ -n "{{sequential}}" ]; then
+      just test-run "$P"
+      trap 'just stop "$P"' EXIT
+      SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} --port="$P" {{pytest_km(k, m)}}{{ args }}
+    else
+      # Параллельно: внешний сервер не нужен — каждый воркер xdist поднимает
+      # собственный сервер и БД (см. func_server / func_worker_db_url).
+      just translate css && just css minify
+      SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} -n auto --port="$P" {{pytest_km(k, m)}}{{ args }}
+    fi
 
 alias tests := test
 alias t := test
@@ -246,6 +257,21 @@ test-func port="" args=pytest_args k="" m="":
 
 alias func := test-func
 alias f := test-func
+
+# Параллельный прогон func через xdist (сервер и БД — на каждый воркер)
+[arg("n", long, help="число воркеров xdist (auto — по числу CPU)"),
+arg("args", long, help="аргументы для вызова pytest"),
+arg("k", short, help="выражение для pytest -k"),
+arg("m", short, help="маркер для pytest -m")]
+test-func-parallel n="auto" args=pytest_args k="" m="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just translate css && just css minify
+    SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} -n "{{n}}" \
+        -v --gherkin-terminal-reporter -p no:sugar \
+        {{pytest_km(k, if m != "" { "func and (" + m + ")" } else { "func" })}}{{ args }}
+
+alias fp := test-func-parallel
 
 # Запуск только unit-тестов
 [arg("args", long, help="аргументы для вызова pytest"),
@@ -264,12 +290,6 @@ makemigrations message="auto":
 
 alias mm := makemigrations
 
-# Создать миграции для тестовой БД (используется TEST_DB_URL)
-[arg("message", help="сообщение миграции")]
-makemigrations-test message="auto":
-    APP_ENV=test {{ alembic }} revision --autogenerate -m "{{ message }}"
-
-alias mmt := makemigrations-test
 
 # Применить миграции к продовой БД (PROD_DB_URL)
 migrate:
@@ -287,6 +307,7 @@ migrate-test:
 
 alias mt := migrate-test
 
+# Ручной сброс TEST_DB_URL (unit-тесты сами накатывают миграции; полезен для makemigrations-test)
 reset-test:
     @echo "Сбрасываем записи в тестовой базе"
     @just downgrade-test
@@ -305,9 +326,10 @@ migrate-func-test:
     APP_ENV=func {{ alembic }} upgrade head
 
 reset-func-test:
-    @echo "Сбрасываем записи в БД функциональных тестов"
+    @echo "Сбрасываем БД функциональных тестов (внешнюю и эталонную)"
     @just downgrade-func-test
     @just migrate-func-test
+    @APP_ENV=func {{uvr}} python -c "from db.config import get_database_url; from tests.db_setup import drop_reference_db; drop_reference_db(get_database_url())"
 
 alias reset-func := reset-func-test
 alias rft := reset-func-test
@@ -348,21 +370,22 @@ unit-watch port="" args=pytest_args k="" m="":
 alias uw := unit-watch
 alias wu := unit-watch
 
-# Стресс-прогон тестов N раз с junit-отчётами по каждому прогону
+# Стресс-прогон тестов N раз с junit-отчётами по каждому прогону.
+# Тесты идут параллельно (xdist): каждый воркер поднимает собственный сервер и
+# БД (см. func_server / func_worker_db_url), поэтому внешний сервер не нужен.
 [arg("runs", pattern='\d+', help="число прогонов"),
-arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)"),
-arg('wait', pattern='\d+', help="сколько допустимо ждать запуск сервера"),
+arg('port', pattern='\d*', help="базовый порт серверов воркеров (по умолчанию — первый свободный 8000–9000)"),
+arg("n", long, help="число воркеров xdist (auto — по числу CPU)"),
 arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m")]
-stress runs="10" port="" wait=wait_sec args=pytest_args k="" m="":
+stress runs="10" port="" n="auto" args=pytest_args k="" m="":
     #!/usr/bin/env bash
     set -euo pipefail
 
-    P="{{ _pick_port(port) }}"
-    just test-run "$P" {{ wait }}
-    trap 'just stop "$P"' EXIT
+    just translate css && just css minify
 
+    P="{{ _pick_port(port) }}"
     PTD="pytest-stress"
     rm -rf "${PTD}"
     mkdir -p "${PTD}"
@@ -372,10 +395,8 @@ stress runs="10" port="" wait=wait_sec args=pytest_args k="" m="":
     KM="{{pytest_km(k, m)}}"
 
     for i in $(seq 1 {{ runs }}); do
-      just reset-test
-
       if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-           timeout 1800 {{_pytest}} --port="$P" -v ${KM}{{ args }} --notifier-off \
+           timeout 1800 {{_pytest}} -n "{{n}}" --port="$P" -v ${KM}{{ args }} --notifier-off \
            --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
            ) > "${PTD}/stdout-run$i.log" 2>&1; then
         fails=$((fails+1))
@@ -403,14 +424,15 @@ translate-init:
 
 # рабочий цикл: извлечь -> обновить .po -> скомпилировать .mo
 translate:
+    @find -name '.#*' -delete
     @set -euo pipefail; \
     tmp_pot="$(mktemp)"; \
     trap 'rm -f "$tmp_pot"' EXIT; \
     {{pybabel}} extract -F babel.cfg -o "$tmp_pot" app; \
     \
     if [ -f {{msg_pot}} ] && \
-       diff <(grep -v '^"POT-Creation-Date:' "$tmp_pot") \
-            <(grep -v '^"POT-Creation-Date:' {{msg_pot}}) >/dev/null; \
+       diff <(grep -v '^"POT-Creation-Date:' "$tmp_pot" | grep -vE '^[[:space:]]*$') \
+            <(grep -v '^"POT-Creation-Date:' {{msg_pot}} | grep -vE '^[[:space:]]*$') >/dev/null; \
     then \
         echo "translate: no new strings, skipping update"; \
     else \

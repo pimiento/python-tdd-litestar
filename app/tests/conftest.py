@@ -1,14 +1,19 @@
 import logging
 import os
 import shutil
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+import subprocess
+import sys
+import time
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import httpx
+import sqlalchemy.exc
 from config import APP_DIR, BASE_DIR, LOCALES_DIR, TESTS_DIR
 from dotenv import load_dotenv
+from yarl import URL
 
 SCREENSHOT_DIR: Path = Path(
     os.getenv("FAILURE_SCREENSHOT_DIR", TESTS_DIR / "failure_screenshots")
@@ -21,7 +26,7 @@ load_dotenv(BASE_DIR / ".env")
 os.environ["APP_ENV"] = "test"
 
 import pytest
-from app.main import app, create_app
+from advanced_alchemy.exceptions import IntegrityError as AAIntegrityError
 from babel.support import Translations
 from bs4 import BeautifulSoup
 from faker import Faker
@@ -31,16 +36,21 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import (AsyncEngine, AsyncSession,
-                                    create_async_engine)
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool, StaticPool
-from yarl import URL
+from tests.db_setup import (
+    cleanup_worker_db,
+    cleanup_worker_db_sync,
+    prepare_worker_db,
+    prepare_worker_db_sync,
+)
+
+from app.main import app, create_app
 
 if TYPE_CHECKING:
     from litestar import Litestar
 
-from contextvars import ContextVar
-
+from db import ListRepository, TodoRepository
 from db.base import Base
 from main import static as sttc
 
@@ -70,7 +80,6 @@ def _bdd_step_prefix() -> str:
 
     Если хук ещё не сработал (или мы вне BDD-шага), возвращает пустую строку.
     """
-    global _current_step_data
     step = _current_step_data
     if not step:
         return ""
@@ -198,6 +207,84 @@ def func_test_db_url(test_db_url: str) -> str:
 
 
 @pytest.fixture(scope="session")
+def func_worker_db_url(
+    func_test_db_url: str, worker_id: str
+) -> Iterator[str]:
+    """БД живого сервера для конкретного воркера.
+
+    Без xdist (``worker_id == "master"``) используется внешний сервер и
+    внешняя БД, подготовленные ``just test-run`` — фикстура ничего не копирует.
+
+    Под xdist каждый воркер получает собственную копию эталонной БД (SQLite —
+    копия файла, PostgreSQL — ``CREATE DATABASE ... TEMPLATE``), иначе
+    параллельные серверы пишут в одну базу и мешают друг другу. Копия
+    удаляется после прогона воркера.
+    """
+    if worker_id == "master":
+        yield func_test_db_url
+        return
+
+    url = prepare_worker_db_sync(func_test_db_url, worker_id)
+    try:
+        yield url
+    finally:
+        cleanup_worker_db_sync(func_test_db_url, worker_id)
+
+
+@pytest.fixture(scope="session")
+def func_server(func_worker_db_url: str, port: int, worker_id: str) -> Iterator[int]:
+    """Живой granian-сервер функциональных тестов (по одному на воркер xdist).
+
+    Без xdist (``worker_id == "master"``) используем внешний сервер, поднятый
+    ``just test-run`` на базовом порту — фикстура ничего не запускает.
+
+    Под xdist каждый воркер поднимает СВОЙ сервер на отдельном порту со своей
+    БД (см. ``func_worker_db_url``), чтобы воркеры не мешали друг другу.
+    """
+    if worker_id == "master":
+        yield port
+        return
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "APP_ENV": "func",
+            "FUNC_TEST_DB_URL": func_worker_db_url,
+            "GRANIAN_PORT": str(port),
+            "PYTHONPATH": str(APP_DIR),
+            "DEBUG_FLAG": "false",
+        }
+    )
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "granian",
+            "--host",
+            "127.0.0.1",
+            "--interface",
+            "asgi",
+            "--no-ws",
+            "main:app",
+        ],
+        cwd=str(BASE_DIR),
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        _wait_for_server(port)
+        yield port
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+@pytest.fixture(scope="session")
 async def home_page_url(url_for) -> str:
     return url_for("index")
 
@@ -231,35 +318,50 @@ async def home_page_soup(home_page_html) -> BeautifulSoup:
     return BeautifulSoup(home_page_html, "html.parser")
 
 
+def _worker_port_offset(worker_id: str) -> int:
+    """Смещение порта для воркера xdist.
+
+    Без xdist (``master``) — 0: используется внешний сервер на ``--port``,
+    поднятый ``just test-run``. Под xdist ``gw0`` → +1, ``gw1`` → +2 и т.д.,
+    чтобы воркеры не конфликтовали с внешним сервером на базовом порту.
+    """
+    if worker_id == "master":
+        return 0
+    return int(worker_id.removeprefix("gw")) + 1
+
+
+def _wait_for_server(port: int, timeout: float = 30.0) -> None:
+    """Ждёт, пока сервер функциональных тестов ответит на ``/health``."""
+    url = f"http://127.0.0.1:{port}/health"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            resp = httpx.get(url, timeout=1.0)
+        except httpx.HTTPError:
+            time.sleep(0.2)
+            continue
+        if resp.status_code < 500:
+            return
+        time.sleep(0.2)
+    raise RuntimeError(
+        f"Сервер функциональных тестов не поднялся на порту {port} за {timeout}с"
+    )
+
+
 @pytest.fixture(scope="session")
 async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngine]:
-    """Engine тестовой БД из TEST_DB_URL (один на процесс/worker).
+    """Engine тестовой БД (один на процесс/worker).
 
-    Для не-SQLite БД (например, PostgreSQL) схему накатывают миграции в
-    ``TEST_DB_URL`` — движок подключается к той же базе, поэтому здесь её
-    только очищаем. Для SQLite движок работает с ОТДЕЛЬНЫМ производным
-    файлом (см. ниже), который миграции не трогают, поэтому схему создаём
-    сами (``create_all`` идемпотентен). Дальше каждый тест работает в
-    собственной транзакции (см. ``async_session``), поэтому данные между
-    тестами не протекают.
+    Каждый воркер получает собственную КОПИЮ эталонной БД (см.
+    ``tests.db_setup``): для SQLite — копию файла, для PostgreSQL — копию базы
+    через ``TEMPLATE``. Миграции накатываются один раз в эталонную БД, а не
+    заново на каждого воркера. Копия удаляется в teardown.
 
-    Под xdist (``-n=auto``) каждый worker получает собственный файл SQLite:
-    параллельные транзакции в одном файле упираются в ``database is locked``.
+    Дальше каждый тест работает в собственной транзакции (см.
+    ``async_session``), поэтому данные между тестами не протекают.
     """
-    url = make_url(test_db_url)
+    url = make_url(await prepare_worker_db(test_db_url, worker_id))
     is_sqlite: bool = url.get_backend_name() == "sqlite"
-
-    if is_sqlite:
-        # Движок тестов ВСЕГДА открывает отдельный файл БД, отличный от
-        # TEST_DB_URL. Тот же файл держит открытым живой сервер (granian),
-        # запущенный для функциональных тестов: если pytest удалит его в
-        # teardown, соединение сервера останется на удалённом inode и
-        # следующий запуск упадёт с «attempt to write a readonly database».
-        # Под xdist каждый worker получает собственный файл, иначе
-        # параллельные транзакции в одном файле упираются в «database is locked».
-        root, ext = os.path.splitext(url.database or "")
-        suffix = worker_id if worker_id != "master" else "pytest"
-        url = url.set(database=f"{root}-{suffix}{ext or '.sqlite'}")
 
     engine_kwargs: dict = {"echo": False, "poolclass": NullPool}
 
@@ -289,27 +391,11 @@ async def db_engine(test_db_url: str, worker_id: str) -> AsyncIterator[AsyncEngi
         def _emit_explicit_begin(conn) -> None:
             conn.exec_driver_sql("BEGIN")
 
-    async with engine.begin() as conn:
-        if is_sqlite:
-            # SQLite-движок тестов работает с производным файлом
-            # (app-test-<worker>.sqlite), а миграции накатываются только в
-            # TEST_DB_URL (app-test.sqlite). Без этого схема в производном
-            # файле отсутствует и ``table.delete()`` падает с
-            # «no such table». create_all идемпотентен (checkfirst=True).
-            await conn.run_sync(Base.metadata.create_all)
-        for table in reversed(Base.metadata.sorted_tables):
-            await conn.execute(table.delete())
-
     try:
         yield engine
     finally:
         await engine.dispose()
-        if is_sqlite and url.database not in (None, "", ":memory:"):
-            db_path = Path(url.database)
-            db_path.unlink(missing_ok=True)
-            # сайд-файлы WAL/SHM, еслиSQLite их успел создать
-            for suffix in ("-wal", "-shm"):
-                Path(f"{db_path}{suffix}").unlink(missing_ok=True)
+        await cleanup_worker_db(test_db_url, worker_id)
 
 
 @pytest.fixture(scope="function")
@@ -347,18 +433,21 @@ async def clean_live_db(request) -> AsyncIterator[None]:
     примерами (например, нумерация строк в таблице to-do начинается не с 1).
     Unit-тесты используют собственные сессии и в очистке не нуждаются.
 
-    Подключаемся именно к ``FUNC_TEST_DB_URL`` (а не к ``TEST_DB_URL``
-    unit-тестов и не к производному SQLite-файлу из ``db_engine``):
-    живой сервер пишет в исходный файл/базу.
+    Подключаемся именно к БД живого сервера (``func_worker_db_url`` — это
+    ``FUNC_TEST_DB_URL`` без xdist или её копия для воркера под xdist), а не к
+    ``TEST_DB_URL`` unit-тестов.
     """
     if "func" not in request.keywords:
         yield
         return
 
+    # Поднимаем живой сервер функциональных тестов для этого воркера
+    # (session-scoped, под xdist — свой сервер и своя БД на воркер).
+    request.getfixturevalue("func_server")
+
     # Запрашиваем фикстуру только для функциональных тестов, чтобы прогон
     # ``just unit`` не требовал наличия FUNC_TEST_DB_URL.
-    func_test_db_url = request.getfixturevalue("func_test_db_url")
-    url = make_url(func_test_db_url)
+    url = make_url(request.getfixturevalue("func_worker_db_url"))
     engine = create_async_engine(url, poolclass=NullPool)
     try:
         async with engine.begin() as conn:
@@ -412,6 +501,16 @@ async def abadclient(
     """
     async with _client(async_session=async_session) as client:
         yield client
+
+
+@pytest.fixture(scope="function")
+async def todo_repository(async_session) -> TodoRepository:
+    return TodoRepository(session=async_session)
+
+
+@pytest.fixture(scope="function")
+async def list_repository(async_session) -> ListRepository:
+    return ListRepository(session=async_session)
 
 
 @pytest.fixture(scope="function")
@@ -471,8 +570,13 @@ def app_dir() -> Path:
 
 
 @pytest.fixture(scope="session")
-def port(pytestconfig):
-    return int(pytestconfig.getoption("port"))
+def port(pytestconfig, worker_id) -> int:
+    """Базовый порт из ``--port`` + смещение для воркера xdist.
+
+    Под xdist воркеры получают разные порты, чтобы каждый поднял свой сервер
+    (см. ``func_server``).
+    """
+    return int(pytestconfig.getoption("port")) + _worker_port_offset(worker_id)
 
 
 @pytest.fixture(scope="session")
@@ -500,10 +604,16 @@ def splinter_make_screenshot_on_failure() -> bool:
 
 def clean_screenshots(screenshot_dir: Path) -> None:
     """Синхронно удаляет всё содержимое директории screenshot_dir (аналог rm -rf dir/*)."""
-    if not screenshot_dir.exists():
+    if not screenshot_dir.is_dir():
         return
 
-    for entry in os.scandir(screenshot_dir):
+    # Один проход по каталогу: если он пуст — сразу выходим, не обходя впустую.
+    with os.scandir(screenshot_dir) as scandir:
+        entries = list(scandir)
+    if not entries:
+        return
+
+    for entry in entries:
         path = Path(entry.path)
         try:
             if entry.is_dir(follow_symlinks=False):
@@ -548,7 +658,10 @@ def splinter_driver_kwargs():
 
 @pytest.fixture(scope="function")
 def waiter(browser, wait_seconds) -> WebDriverWait:
-    return WebDriverWait(browser.driver, timeout=wait_seconds)
+    # poll_frequency по умолчанию 0.5s — при частых ожиданиях (элементы,
+    # навигация) это добавляет заметную задержку на каждый «не первый» опрос.
+    # 0.1s ускоряет прогон, не увеличивая нагрузку заметно (локальный Chrome).
+    return WebDriverWait(browser.driver, timeout=wait_seconds, poll_frequency=0.1)
 
 
 def pytest_runtest_setup(item):
@@ -558,15 +671,115 @@ def pytest_runtest_setup(item):
 
 def pytest_collection_modifyitems(config, items):
     """
-    Автоматически добавляет маркер 'func' / 'unit' ко всем тестам,
-    находящимся в директории app/tests/{func,unit}.
+    Автоматически добавляет маркеры:
+
+    1) 'func' / 'unit' — всем тестам в app/tests/{func,unit}.
+    2) '<tag>' — всем тестам в файле app/tests/unit/<tag>_unit.py,
+       если '<tag>' зарегистрирован в markers.
+    """
+    markers = {line.split(":", 1)[0].strip() for line in config.getini("markers")}
+    allowed = {m for m in markers if m}
+
+    for dirname in ("func", "unit"):
+        target_dir = TESTS_DIR / dirname
+        if not target_dir.is_dir():
+            continue
+        for item in items:
+            if target_dir in item.path.parents:
+                item.add_marker(getattr(pytest.mark, dirname))
+                if dirname == "unit":  # <-- было target_dir == "unit"
+                    path = Path(item.path)
+                    stem = path.stem
+                    if not stem.endswith("_unit"):
+                        continue
+                    tag = stem[: -len("_unit")]
+                    if tag in allowed:
+                        item.add_marker(getattr(pytest.mark, tag))
+
+
+# SQLSTATE-коды PostgreSQL
+_PG_SQLSTATE_MAP = {
+    "23502": "NOT NULL",
+    "23505": "UNIQUE",
+    "23503": "FOREIGN KEY",
+    "23514": "CHECK",
+}
+
+# Префиксы сообщений SQLite
+_SQLITE_PREFIX_MAP = (
+    ("NOT NULL constraint failed", "NOT NULL"),
+    ("UNIQUE constraint failed", "UNIQUE"),
+    ("FOREIGN KEY constraint failed", "FOREIGN KEY"),
+    ("CHECK constraint failed", "CHECK"),
+)
+
+
+def _as_sqlalchemy_integrity_error(
+    exc: BaseException,
+) -> sqlalchemy.exc.IntegrityError | None:
+    """Возвращает sqlalchemy-исключение IntegrityError из цепочки ``__cause__``.
+
+    Репозитории advanced_alchemy оборачивают исходный
+    ``sqlalchemy.exc.IntegrityError`` в свой
+    ``advanced_alchemy.exceptions.IntegrityError`` (он НЕ его подкласс).
+    Драйверный ``orig`` живёт на внутреннем исключении, поэтому его нужно
+    сначала развернуть.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, sqlalchemy.exc.IntegrityError):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
+
+
+def _classify_integrity_error(exc: BaseException) -> str:
+    sqlalchemy_exc = _as_sqlalchemy_integrity_error(exc)
+    orig = getattr(sqlalchemy_exc, "orig", None) if sqlalchemy_exc else None
+
+    # PostgreSQL / asyncpg: sqlstate у orig или его __cause__
+    for candidate in (orig, getattr(orig, "__cause__", None)):
+        sqlstate = getattr(candidate, "sqlstate", None)
+        if sqlstate in _PG_SQLSTATE_MAP:
+            return _PG_SQLSTATE_MAP[sqlstate]
+
+    # SQLite: префикс сообщения
+    msg = str(orig)
+    for prefix, violation in _SQLITE_PREFIX_MAP:
+        if msg.startswith(prefix):
+            return violation
+
+    return "UNKNOWN"
+
+
+@pytest.fixture(scope="session")
+def assert_integrity_error():
+    """
+    Фикстура-ассерт для проверки типа нарушения ограничения целостности.
+    Принимает ExceptionInfo из pytest.raises и ожидаемое имя ограничения.
+
+    Использование:
+        with pytest.raises(AAIntegrityError) as exc_info:
+            ...
+        assert_integrity_error(exc_info, "NOT NULL")
     """
 
-    for dir in ["func", "unit"]:
-        target_dir = TESTS_DIR / dir
-        for item in items:
-            # item.path — это абсолютный путь к файлу теста
-            # Проверяем, находится ли файл внутри целевой директории
-            if target_dir in item.path.parents:
-                # add_marker безопасен: если маркер уже есть, дубликат не добавится
-                item.add_marker(getattr(pytest.mark, dir))
+    def _assert(exc_info: pytest.ExceptionInfo, expected: str) -> None:
+        exc = exc_info.value
+
+        assert isinstance(
+            exc, (AAIntegrityError, sqlalchemy.exc.IntegrityError)
+        ), f"Ожидался IntegrityError, получено {type(exc).__name__}: {exc}"
+
+        actual = _classify_integrity_error(exc)
+        sqlalchemy_exc = _as_sqlalchemy_integrity_error(exc)
+        assert actual == expected, (
+            f"Ожидалось нарушение {expected!r}, "
+            f"получено {actual!r}.\n"
+            f"Оригинальное сообщение: "
+            f"{getattr(sqlalchemy_exc, 'orig', exc)}"
+        )
+
+    return _assert

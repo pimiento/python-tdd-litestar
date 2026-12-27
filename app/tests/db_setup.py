@@ -23,7 +23,10 @@ import hashlib
 import os
 import shutil
 import tempfile
+from collections.abc import Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from alembic import command
 from alembic.config import Config as AlembicConfig
@@ -36,6 +39,20 @@ from sqlalchemy.pool import NullPool
 # Ключ advisory-lock (произвольное число), которым сериализуем построение
 # эталонной БД между xdist-воркерами на PostgreSQL.
 _MIGRATION_LOCK_KEY = 0x544444  # "TDD"
+
+
+def _run_coroutine_blocking[T](coro: Coroutine[Any, Any, T]) -> T:
+    """Выполняет корутину синхронно в ОТДЕЛЬНОМ потоке и возвращает результат.
+
+    Нужно для sync-фикстур вроде ``func_worker_db_url``: их может запрашивать
+    async-фикстура ``clean_live_db`` через ``request.getfixturevalue``, и тогда
+    тело sync-фикстуры исполняется внутри уже работающего цикла событий.
+    Прямой ``asyncio.run`` там падает с «asyncio.run() cannot be called from a
+    running event loop» (что и валило stress на PostgreSQL-сервере), а в
+    отдельном потоке работающего цикла нет.
+    """
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 # --------------------------------------------------------------------------- #
 #                        Определение СУБД / миграции                          #
@@ -267,7 +284,14 @@ async def _ensure_pg_reference(base_url: str) -> str:
                     {"name": ref_name},
                 )
                 if exists is None:
-                    await conn.execute(text(f'CREATE DATABASE "{ref_name}"'))
+                    # TEMPLATE template0 (а не template1 по умолчанию): у
+                    # template0 datcollversion = NULL, поэтому он не попадает
+                    # под проверку версии коллации. Иначе на серверах, где
+                    # обновили glibc, ловим:
+                    #   template database "template1" has a collation version mismatch
+                    await conn.execute(
+                        text(f'CREATE DATABASE "{ref_name}" TEMPLATE template0')
+                    )
                     # Мигрируем эталон сразу, пока держим блокировку: остальные
                     # воркеры увидят готовую БД и не станут мигрировать повторно.
                     await asyncio.to_thread(alembic_upgrade, ref)
@@ -353,7 +377,7 @@ def prepare_worker_db_sync(base_url: str, worker_id: str) -> str:
     if is_sqlite(base_url) and not _is_memory_sqlite(make_url(base_url).database):
         # Файловый SQLite не требует цикла событий — не создаём лишний.
         return _copy_sqlite_worker(base_url, worker_id)
-    return asyncio.run(prepare_worker_db(base_url, worker_id))
+    return _run_coroutine_blocking(prepare_worker_db(base_url, worker_id))
 
 
 def cleanup_worker_db_sync(base_url: str, worker_id: str) -> None:
@@ -361,7 +385,7 @@ def cleanup_worker_db_sync(base_url: str, worker_id: str) -> None:
     if is_sqlite(base_url):
         _remove_sqlite_files(worker_db_url(base_url, worker_id))
         return
-    asyncio.run(cleanup_worker_db(base_url, worker_id))
+    _run_coroutine_blocking(cleanup_worker_db(base_url, worker_id))
 
 
 def drop_reference_db(base_url: str) -> None:
@@ -377,4 +401,4 @@ def drop_reference_db(base_url: str) -> None:
         _remove_sqlite_files(ref)
         return
     if is_postgres(base_url):
-        asyncio.run(_drop_pg_database(base_url, ref))
+        _run_coroutine_blocking(_drop_pg_database(base_url, ref))

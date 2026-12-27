@@ -283,13 +283,125 @@ test-unit args=pytest_args k="" m="":
 alias unit := test-unit
 alias u := test-unit
 
+# Инициализация пользователей/баз для PostgreSQL по TEST_DB_URL и FUNC_TEST_DB_URL из .env
+db-init:
+    #!/usr/bin/env bash
+    set -uo pipefail
+
+    ENV_FILE=".env"
+    if [ ! -f "$ENV_FILE" ]; then
+      echo "db-init: .env не найден" >&2
+      exit 1
+    fi
+
+    # Безопасно загружаем .env, не перетирая уже установленные переменные
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        ''|\#*) continue ;;
+      esac
+      key="${line%%=*}"
+      val="${line#*=}"
+      # убираем кавычки
+      val="${val%\"}"; val="${val#\"}"
+      val="${val%\'}"; val="${val#\'}"
+      if [ -z "${!key:-}" ]; then
+        export "$key=$val"
+      fi
+    done < "$ENV_FILE"
+
+    init_pg() {
+      local url="$1"
+      local label="$2"
+
+      if [ -z "$url" ]; then
+        echo "db-init [$label]: URL не задан, пропускаю"
+        return 0
+      fi
+
+      # Нормализуем схему: postgresql+asyncpg:// -> postgresql://
+      local normalized="$url"
+      case "$normalized" in
+        postgresql+*://*) normalized="postgresql://${normalized#*://}" ;;
+        postgres+*://*)   normalized="postgres://${normalized#*://}" ;;
+      esac
+
+      # Проверяем схему
+      case "$normalized" in
+        postgresql://*|postgres://*) ;;
+        *) echo "db-init [$label]: не PostgreSQL ($url), пропускаю"; return 0 ;;
+      esac
+
+      # Разбираем URL: postgresql://user:pass@host:port/dbname?...
+      local rest="${normalized#*://}"
+      local auth="${rest%%@*}"
+      local dbpart="${rest#*@}"
+      local dbname="${dbpart%%\?*}"
+      dbname="${dbname%%/*}"
+      local user="${auth%%:*}"
+      local pass="${auth#*:}"
+      if [ "$pass" = "$auth" ]; then pass=""; fi
+
+      if [ -z "$user" ] || [ -z "$dbname" ]; then
+        echo "db-init [$label]: не удалось разобрать URL ($url), пропускаю" >&2
+        return 0
+      fi
+
+      echo "db-init [$label]: user=$user db=$dbname"
+
+      # 1. CREATE USER (если нет)
+      if ! sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+        "CREATE USER \"${user}\" WITH PASSWORD '${pass}';" 2>/tmp/dbinit_err; then
+        if grep -qi 'already exists' /tmp/dbinit_err; then
+          echo "db-init [$label]: пользователь ${user} уже существует — пропускаю"
+        else
+          cat /tmp/dbinit_err >&2
+          return 1
+        fi
+      fi
+
+      # 2. ALTER ROLE CREATEDB
+      if ! sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+        "ALTER ROLE \"${user}\" CREATEDB;" 2>/tmp/dbinit_err; then
+        cat /tmp/dbinit_err >&2
+        return 1
+      fi
+
+      # 3. GRANT pg_signal_backend
+      if ! sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+        "GRANT pg_signal_backend TO \"${user}\";" 2>/tmp/dbinit_err; then
+        # в старых PG (до 9.6) роли может не быть; предупреждаем, но не падаем
+        if grep -qi 'does not exist' /tmp/dbinit_err; then
+          echo "db-init [$label]: роль pg_signal_backend не найдена — пропускаю"
+        else
+          cat /tmp/dbinit_err >&2
+          return 1
+        fi
+      fi
+
+      # 4. CREATE DATABASE (если нет)
+      if ! sudo -u postgres psql -v ON_ERROR_STOP=1 -c \
+        "CREATE DATABASE \"${dbname}\" OWNER \"${user}\" ENCODING 'UTF8' LC_COLLATE='ru_RU.UTF8' LC_CTYPE='ru_RU.UTF8' TEMPLATE=template0;" 2>/tmp/dbinit_err; then
+        if grep -qi 'already exists' /tmp/dbinit_err; then
+          echo "db-init [$label]: база ${dbname} уже существует — пропускаю"
+        else
+          cat /tmp/dbinit_err >&2
+          return 1
+        fi
+      fi
+
+      rm -f /tmp/dbinit_err
+      echo "db-init [$label]: готово"
+    }
+
+    init_pg "${TEST_DB_URL:-}" "TEST_DB_URL"
+    init_pg "${FUNC_TEST_DB_URL:-}" "FUNC_TEST_DB_URL"
+
 # Создать миграции (используется PROD_DB_URL)
 [arg("message", help="сообщение миграции")]
 makemigrations message="auto":
     {{ alembic }} revision --autogenerate -m "{{ message }}"
 
 alias mm := makemigrations
-
 
 # Применить миграции к продовой БД (PROD_DB_URL)
 migrate:
@@ -383,6 +495,20 @@ stress runs="10" port="" n="auto" args=pytest_args k="" m="":
     #!/usr/bin/env bash
     set -euo pipefail
 
+    fmt_duration() {
+      local total=$1
+      local h=$((total / 3600))
+      local m=$(((total % 3600) / 60))
+      local s=$((total % 60))
+      if [ "$h" -gt 0 ]; then
+        printf '%dh %02dm %02ds' "$h" "$m" "$s"
+      elif [ "$m" -gt 0 ]; then
+        printf '%dm %02ds' "$m" "$s"
+      else
+        printf '%ds' "$s"
+      fi
+    }
+
     just translate css && just css minify
 
     P="{{ _pick_port(port) }}"
@@ -391,25 +517,30 @@ stress runs="10" port="" n="auto" args=pytest_args k="" m="":
     mkdir -p "${PTD}"
     fails=0
     greens=0
+    total_start=$SECONDS
 
     KM="{{pytest_km(k, m)}}"
 
     for i in $(seq 1 {{ runs }}); do
+      start=$SECONDS
       if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
            timeout 1800 {{_pytest}} -n "{{n}}" --port="$P" -v ${KM}{{ args }} --notifier-off \
            --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
            ) > "${PTD}/stdout-run$i.log" 2>&1; then
+        elapsed=$((SECONDS - start))
         fails=$((fails+1))
-        echo "=== прогон $i УПАЛ (${greens} | ${fails} | {{ runs }}) ==="
+        echo "=== прогон $i УПАЛ (${greens} | ${fails} | {{ runs }}) за $(fmt_duration "$elapsed") ==="
         grep -m1 'randomly-seed' "${PTD}/stdout-run$i.log" || true
         tail -n 40 "${PTD}/stdout-run$i.log"
       else
+        elapsed=$((SECONDS - start))
         greens=$((greens+1))
-        echo "=== прогон $i зелёный (${greens} | ${fails} | {{ runs }}) ==="
+        echo "=== прогон $i зелёный (${greens} | ${fails} | {{ runs }}) за $(fmt_duration "$elapsed") ==="
       fi
     done
 
-    echo "Итог: $(({{ runs }} - fails))/{{ runs }} прогонов зелёные"
+    total_elapsed=$((SECONDS - total_start))
+    echo "Итог: $(({{ runs }} - fails))/{{ runs }} прогонов зелёные, общее время: $(fmt_duration "$total_elapsed")"
 
     if [ "$fails" -gt 0 ]; then
       echo "Провалено прогонов: $fails"

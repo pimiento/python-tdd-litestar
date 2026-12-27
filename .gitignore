@@ -341,3 +341,4 @@ dkms.conf
 pytest-stress/
 app/static/css/site.css
 .dir-locals.el
+.server-port

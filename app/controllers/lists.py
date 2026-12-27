@@ -74,8 +74,8 @@ class ListsController(Controller):
         todo_repository: NamedDependency[TodoRepository],
         data: Annotated[TodoWrite, Body(media_type=RequestEncodingType.URL_ENCODED)],
     ) -> Redirect:
-        if not (errors := data.validate()):
-            await todo_repository.add(
+        if not (errors := await data.validate()):
+            await todo_repository.add_checked(
                 Todo(text=data.cleaned_text, list_id=list_id), auto_commit=True
             )
         request.session["flash"] = {"errors": errors}
@@ -89,9 +89,9 @@ class ListsController(Controller):
         todo_repository: NamedDependency[TodoRepository],
         list_repository: NamedDependency[ListRepository],
     ) -> Redirect:
-        if not (errors := data.validate()):
+        if not (errors := await data.validate()):
             nulist = await list_repository.add(List())
-            await todo_repository.add(
+            await todo_repository.add_checked(
                 Todo(text=data.cleaned_text, list_id=nulist.id), auto_commit=True
             )
             return Redirect(request.url_for("lists", list_id=nulist.id))

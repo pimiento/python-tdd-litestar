@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-27 09:40+0500\n"
+"POT-Creation-Date: 2026-12-27 15:52+0500\n"
 "PO-Revision-Date: 2026-12-25 11:02+0500\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: ru\n"
@@ -19,13 +19,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: app/db/base.py:27
+#: app/db/base.py:89
 msgid "Ошибка валидации"
 msgstr ""
 
-#: app/db/todo.py:58
+#: app/db/todo.py:32 app/db/todo.py:71
 msgid "элемент списка не может быть пустым"
 msgstr ""
+
+#: app/db/todo.py:36
+msgid "уже есть в списке"
+msgstr "уже есть в списке"
 
 #: app/templates/base.html:4
 msgid "списки To-Do"

@@ -1,9 +1,8 @@
 from typing import TYPE_CHECKING
 
-from litestar.plugins.sqlalchemy import repository
 from sqlalchemy.orm import Mapped, relationship
 
-from .base import Base
+from .base import Base, BaseRepository
 
 if TYPE_CHECKING:
     from .todo import Todo
@@ -18,5 +17,5 @@ class List(Base):
     )
 
 
-class ListRepository(repository.SQLAlchemyAsyncRepository):
+class ListRepository(BaseRepository[List]):
     model_type = List

@@ -9,8 +9,18 @@ autogenerate: без импорта моделей metadata пустая, и м�
 модели, которые от него наследуются. Так циклических зависимостей нет.
 """
 
-from .base import Base
+from .base import Base, BaseRepository
+from .errors import ValidationError
 from .list import List, ListRepository
 from .todo import Todo, TodoReadDTO, TodoRepository
 
-__all__ = ["Base", "List", "ListRepository", "Todo", "TodoReadDTO", "TodoRepository"]
+__all__ = [
+    "Base",
+    "BaseRepository",
+    "List",
+    "ListRepository",
+    "Todo",
+    "TodoReadDTO",
+    "TodoRepository",
+    "ValidationError",
+]

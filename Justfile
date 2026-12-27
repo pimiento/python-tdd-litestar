@@ -35,13 +35,13 @@
 # -x, -q, --maxfail=1) вместе с -k/-m.
 #
 # Исключения:
-#   * test-func всегда добавляет -m func (или 'func and (...)' —
-#     если решите поддержать -m). Пользовательский -m перекрыл бы func,
-#     поэтому в текущей версии -m для test-func недоступен.
-#   * test-unit и unit-watch всегда добавляют -m unit. Пользовательский
-#     -m для них недоступен (см. выше).
+#   * test-func всегда добавляет -m func: без пользовательского -m это
+#     просто 'func', с ним — 'func and (<m>)' (объединение через and).
+#   * test-unit и unit-watch всегда добавляют -m unit: аналогично,
+#     'unit' или 'unit and (<m>)'.
 #   * stress: -k/-m передаются как ключи just и подставляются перед
 #     {{ args }}; при дублировании побеждает --args.
+
 set unstable
 set shell := ["bash", "-c"]
 
@@ -113,8 +113,9 @@ pytest_km(k, m) := \
 run port="" app_env="prod": translate (css "minify")
     @set -euo pipefail; \
     P="{{ _pick_port(port) }}"; \
+    echo "$P" > .server-port; \
     echo "LiteStar сервер запускается {{ PYTHONPATH }} (порт $P)"; \
-    APP_ENV={{ app_env }} GRANIAN_PORT="$P" {{granian}} --host localhost --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 & \
+    APP_ENV={{ app_env }} GRANIAN_PORT="$P" {{granian}} --host 127.0.0.1 --workers 2 --runtime-threads 2 --interface asgi --no-ws main:app > /dev/null 2>&1 & \
     just sleep "$P"
 
 alias runserver := run
@@ -124,11 +125,12 @@ alias start := run
 # Стартует живой сервер функциональных тестов (приводит FUNC_TEST_DB_URL к head).
 # Полный сброс схемы не нужен: записи вычищает `clean_live_db` перед каждым
 # тестом, а alembic upgrade head идемпотентен.
-[arg("wait", pattern='\d+', help="сколько допустимо ждать запуск сервера")]
-[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-test-run port="" wait=wait_sec: migrate-func-test translate css && (css "minify")
+[arg("wait", pattern='\d+', help="сколько допустимо ждать запуск сервера"),
+arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
+test-run port="" wait=wait_sec: migrate-func-test translate (css "minify")
     @set -euo pipefail; \
     P="{{ _pick_port(port) }}"; \
+    echo "$P" > .server-port; \
     echo "LiteStar сервер запускается {{ PYTHONPATH }} (APP_ENV=func DEBUG_FLAG=true, порт $P)"; \
     APP_ENV="func" DEBUG_FLAG=true SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} GRANIAN_PORT="$P" {{granian}} --host 127.0.0.1 \
       --interface asgi --no-ws --log-level=debug --access-log \
@@ -136,9 +138,11 @@ test-run port="" wait=wait_sec: migrate-func-test translate css && (css "minify"
       main:app > /dev/null & \
     just sleep "$P" {{ wait }}
 
+[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
 debug port="" app_env="prod": translate
     @set -euo pipefail; \
     P="{{ _pick_port(port) }}"; \
+    echo "$P" > .server-port; \
     echo "LiteStar сервер запускается {{PYTHONPATH}} (APP_ENV={{app_env}} DEBUG_FLAG=true, порт $P)"; \
     echo "Запускаем слежение за стилями и переводами..."; \
     {{uvr}} tailwindcss -i {{css_src}} -o {{css_out}} --watch & \
@@ -158,20 +162,40 @@ debug port="" app_env="prod": translate
 
 alias d := debug
 
-# Остановить проект
+# Остановить проект. Без аргумента — берёт порт из .server-port
+# (файл пишет run/test-run при старте сервера).
+[arg("port", pattern='\d*', help="номер IP-порта")]
 stop port="":
     @set -euo pipefail; \
-    P="{{ _pick_port(port) }}"; \
+    if [ -n "{{port}}" ]; then \
+        P="{{port}}"; \
+    elif [ -f .server-port ]; then \
+        P="$(cat .server-port)"; \
+    else \
+        echo "stop: порт не указан и .server-port не найден — запускали ли сервер через just run/test-run?" >&2; \
+        exit 1; \
+    fi; \
     echo "Останавливаем сервер на порту $P"; \
-    fuser -k "$P"/tcp || true
+    fuser -k "$P"/tcp || true; \
+    rm -f .server-port
+
 
 alias stopserver := stop
 alias halt := stop
 
-# Информация о состоянии тестового LiteStar-сервера
+# Информация о состоянии тестового LiteStar-сервера. Без аргумента —
+# порт из .server-port.
+[arg("port", pattern='\d*', help="номер IP-порта")]
 status port="":
     @set -euo pipefail; \
-    P="{{ _pick_port(port) }}"; \
+    if [ -n "{{port}}" ]; then \
+        P="{{port}}"; \
+    elif [ -f .server-port ]; then \
+        P="$(cat .server-port)"; \
+    else \
+        echo "status: порт не указан и .server-port не найден" >&2; \
+        exit 1; \
+    fi; \
     fuser -u "$P"/tcp || echo "Сервер на порту $P не запущен"
 
 alias s := status
@@ -183,10 +207,10 @@ check:
 
 alias ch := check
 
-# Красиво подождать 5 секунд
-[arg("wait", pattern='\d+', help="Сколько допустимо ждать секунд до запуска сервера")]
-[arg("port", pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-sleep port="" wait=wait_sec:
+# Подождать, пока сервер на порту PORT ответит (до wait секунд)
+[arg("wait", pattern='\d+', help="Сколько допустимо ждать секунд до запуска сервера"),
+arg("port", pattern='\d+', help="номер IP-порта")]
+sleep port wait=wait_sec:
     #!/usr/bin/env -S {{uvr}} --script
     # /// script
     # requires-python = ">=3.14"
@@ -203,7 +227,7 @@ sleep port="" wait=wait_sec:
     import requests
     from rich.progress import track
 
-    PORT = {{ _pick_port(port) }}
+    PORT = {{port}}
     MAX = int({{ wait }})
     FREQ = 0.05
 
@@ -221,16 +245,21 @@ sleep port="" wait=wait_sec:
     sys.exit(1)
 
 
-# Запуск тестов. С флагом -p — параллельно (xdist: сервер и БД на каждый воркер).
+# Запуск тестов. По умолчанию — параллельно (xdist: сервер и БД на каждый
+# воркер). С флагом -s — последовательно на внешнем сервере (test-run).
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
+arg("n", short, pattern='auto|logical|\d+', help="число воркеров xdist (auto/logical/число)"),
 arg("sequential", short, value="1", help="последовательный прогон без xdist"),
 arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-test port="" sequential="" args=pytest_args k="" m="":
+test port="" sequential="" args=pytest_args k="" m="" n="auto":
     #!/usr/bin/env bash
     set -euo pipefail
     P="{{ _pick_port(port) }}"
+    if [ -n "{{sequential}}" ] && [ "{{n}}" != "auto" ]; then
+        echo "WARNING: -n игнорируется при -s (последовательный режим)" >&2
+    fi
     if [ -n "{{sequential}}" ]; then
       just test-run "$P"
       trap 'just stop "$P"' EXIT
@@ -238,40 +267,49 @@ test port="" sequential="" args=pytest_args k="" m="":
     else
       # Параллельно: внешний сервер не нужен — каждый воркер xdist поднимает
       # собственный сервер и БД (см. func_server / func_worker_db_url).
-      just translate css && just css minify
-      SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} -n auto --port="$P" {{pytest_km(k, m)}}{{ args }}
+      just translate && just css minify
+      SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} -n "{{n}}" --port="$P" {{pytest_km(k, m)}}{{ args }}
     fi
 
 alias tests := test
 alias t := test
 
-# Запуск только функциональных тестов
-[arg("args", long, help="аргументы для вызова pytest"),
+# Запуск функциональных тестов.
+# По умолчанию — параллельно (xdist, сервер и БД на каждый воркер).
+# С флагом -s — последовательно на одном порту.
+[arg("n", pattern='auto|logical|\d+', help="число воркеров xdist (auto — по числу CPU)"),
+arg("sequential", short, value="1", help="последовательный прогон без xdist"),
+arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m"),
-arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)")]
-test-func port="" args=pytest_args k="" m="":
-    @set -euo pipefail; \
-    P="{{ _pick_port(port) }}"; \
-    just test "$P" --args="-v --gherkin-terminal-reporter -p no:sugar {{ args }}" -k "{{k}}" -m "{{ if m != "" { 'func and (' + m + ')' } else { 'func' } }}"
+arg("port", pattern='\d*', help="порт для последовательного запуска (по умолчанию — первый свободный 8000–9000)")]
+test-func n="auto" sequential="" args=pytest_args k="" m="" port="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # Массив, а не строка: если положить '-m 'func'' в строку, то при ${KM}
+    # кавычки НЕ удаляются и pytest получает литерал 'func', который матчит
+    # вообще все тесты (а не только func).
+    KM=({{pytest_km(k, if m != '' { 'func and (' + m + ')' } else { 'func' })}})
+
+    if [ -n "{{sequential}}" ]; then
+        P="{{ _pick_port(port) }}"
+        echo "=== последовательный прогон (порт $P) ==="
+        just test-run "$P"
+        trap 'just stop "$P"' EXIT
+        SQLALCHEMY_LOG_LEVEL="{{ sql_log_level }}" {{pytest}} \
+            --port="$P" \
+            -v --gherkin-terminal-reporter -p no:sugar "${KM[@]}"{{ args }}
+    else
+        echo "=== параллельный прогон (воркеров: {{n}}) ==="
+        just translate && just css minify
+        SQLALCHEMY_LOG_LEVEL="{{ sql_log_level }}" {{pytest}} -n "{{n}}" \
+            -v --gherkin-terminal-reporter -p no:sugar \
+            "${KM[@]}"{{ args }}
+    fi
 
 alias func := test-func
 alias f := test-func
-
-# Параллельный прогон func через xdist (сервер и БД — на каждый воркер)
-[arg("n", long, help="число воркеров xdist (auto — по числу CPU)"),
-arg("args", long, help="аргументы для вызова pytest"),
-arg("k", short, help="выражение для pytest -k"),
-arg("m", short, help="маркер для pytest -m")]
-test-func-parallel n="auto" args=pytest_args k="" m="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    just translate css && just css minify
-    SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} {{pytest}} -n "{{n}}" \
-        -v --gherkin-terminal-reporter -p no:sugar \
-        {{pytest_km(k, if m != "" { "func and (" + m + ")" } else { "func" })}}{{ args }}
-
-alias fp := test-func-parallel
 
 # Запуск только unit-тестов
 [arg("args", long, help="аргументы для вызова pytest"),
@@ -340,6 +378,8 @@ db-init:
       local user="${auth%%:*}"
       local pass="${auth#*:}"
       if [ "$pass" = "$auth" ]; then pass=""; fi
+      # Экранируем одинарные кавычки для SQL-литерала: ' -> ''
+      pass="${pass//\'/\'\'}"
 
       if [ -z "$user" ] || [ -z "$dbname" ]; then
         echo "db-init [$label]: не удалось разобрать URL ($url), пропускаю" >&2
@@ -429,7 +469,7 @@ alias reset := reset-test
 alias res := reset-test
 alias rt := reset-test
 
-# Сброс БД живого сервера функциональных тестов (FUNC_TEST_DB_URL)
+# Сброс БД живого сервера функциональных тестов FUNC_TEST_DB_URL
 downgrade-func-test:
     APP_ENV=func {{ alembic }} downgrade base
 
@@ -469,14 +509,14 @@ watch port="" args=pytest_args k="" m="":
     just test-run "$P"
     trap 'just stop "$P"' EXIT
     watchexec --shell bash --exts py,html,css,js,feature -i {{ css_out }} -- \
-        just css && {{pytest}} --port="$P" {{pytest_km(k, m)}}{{ args }}
+        bash -c "just css && {{pytest}} --port=\"$P\" {{pytest_km(k, m)}}{{ args }}"
 
 alias w := watch
 
 [arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m")]
-unit-watch port="" args=pytest_args k="" m="":
+unit-watch args=pytest_args k="" m="":
     -APP_ENV="test" SQLALCHEMY_LOG_LEVEL={{ sql_log_level }} watchexec --exts py,html -- {{pytest}} {{pytest_km(k, if m != "" { "unit and (" + m + ")" } else { "unit" })}}{{ args }}
 
 alias uw := unit-watch
@@ -486,8 +526,8 @@ alias wu := unit-watch
 # Тесты идут параллельно (xdist): каждый воркер поднимает собственный сервер и
 # БД (см. func_server / func_worker_db_url), поэтому внешний сервер не нужен.
 [arg("runs", pattern='\d+', help="число прогонов"),
-arg('port', pattern='\d*', help="базовый порт серверов воркеров (по умолчанию — первый свободный 8000–9000)"),
-arg("n", long, help="число воркеров xdist (auto — по числу CPU)"),
+arg('port', pattern='\d*', help="номер IP-порта (по умолчанию — первый свободный 8000–9000)"),
+arg("n", short, pattern='auto|logical|\d+', help="число воркеров xdist (auto — по числу CPU)"),
 arg("args", long, help="аргументы для вызова pytest"),
 arg("k", short, help="выражение для pytest -k"),
 arg("m", short, help="маркер для pytest -m")]
@@ -509,7 +549,7 @@ stress runs="10" port="" n="auto" args=pytest_args k="" m="":
       fi
     }
 
-    just translate css && just css minify
+    just translate && just css minify
 
     P="{{ _pick_port(port) }}"
     PTD="pytest-stress"
@@ -519,12 +559,12 @@ stress runs="10" port="" n="auto" args=pytest_args k="" m="":
     greens=0
     total_start=$SECONDS
 
-    KM="{{pytest_km(k, m)}}"
+    KM=({{pytest_km(k, m)}})
 
     for i in $(seq 1 {{ runs }}); do
       start=$SECONDS
       if ! (FAILURE_SCREENSHOT_DIR="${PTD}/failure_screenshots" PYTHONUNBUFFERED=1 APP_ENV=test DEBUG_FLAG=false \
-           timeout 1800 {{_pytest}} -n "{{n}}" --port="$P" -v ${KM}{{ args }} --notifier-off \
+           timeout 1800 {{_pytest}} -n "{{n}}" --port="$P" -v "${KM[@]}"{{ args }} --notifier-off \
            --junitxml="${PTD}/junit-run$i.xml" -o junit_family=xunit2 \
            ) > "${PTD}/stdout-run$i.log" 2>&1; then
         elapsed=$((SECONDS - start))
@@ -555,22 +595,34 @@ translate-init:
 
 # рабочий цикл: извлечь -> обновить .po -> скомпилировать .mo
 translate:
-    @find -name '.#*' -delete
-    @set -euo pipefail; \
-    tmp_pot="$(mktemp)"; \
-    trap 'rm -f "$tmp_pot"' EXIT; \
-    {{pybabel}} extract -F babel.cfg -o "$tmp_pot" app; \
-    \
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    find -name '.#*' -delete
+
+    tmp_pot="$(mktemp)"
+    trap 'rm -f "$tmp_pot"' EXIT
+
+    {{pybabel}} extract -F babel.cfg -o "$tmp_pot" app
+
     if [ -f {{msg_pot}} ] && \
        diff <(grep -v '^"POT-Creation-Date:' "$tmp_pot" | grep -vE '^[[:space:]]*$') \
             <(grep -v '^"POT-Creation-Date:' {{msg_pot}} | grep -vE '^[[:space:]]*$') >/dev/null; \
-    then \
-        echo "translate: no new strings, skipping update"; \
-    else \
-        cp "$tmp_pot" {{msg_pot}}; \
-        {{pybabel}} update -D messages -i {{msg_pot}} -d {{locales}}; \
+    then
+        echo "translate: no new strings, skipping update"
+    else
+        cp "$tmp_pot" {{msg_pot}}
+        {{pybabel}} update -D messages -i {{msg_pot}} -d {{locales}}
     fi
-    @{{pybabel}} compile -D messages -d {{locales}}
+
+    {{pybabel}} compile -D messages -d {{locales}}
+
+    {{uvr}} python - <<'PY'
+    import pathlib
+    for p in pathlib.Path('{{locales}}').rglob('*.po'):
+        p.write_text(p.read_text('utf-8').rstrip('\n') + '\n', 'utf-8')
+    PY
+
 
 # Показать это сообщение
 [default]

@@ -12,6 +12,7 @@ repos:
     hooks:
       - id: trailing-whitespace   # убирает хвостовые пробелы
       - id: end-of-file-fixer     # перевод строки в конце файла
+        exclude: ^.*\.(po|pot)$   # исключаю po и pot, они вечно без newline-EOF
       - id: check-yaml            # синтаксис yaml
       - id: check-added-large-files
 
@@ -34,7 +35,10 @@ repos:
 
       - id: justfile-check
         name: justfile parse & dry-run
-        entry: just --dry-run
+        entry: >
+            bash -c 'just --evaluate >/dev/null &&
+            just --dry-run translate &&
+            just --dry-run test-run'
         language: system
         files: '(?i)^justfile$'
         pass_filenames: false

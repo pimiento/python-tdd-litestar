@@ -38,7 +38,7 @@ jobs:
       - run: uv sync --locked --dev
 
       - name: Run stress tests
-        run: just stress 30 --args="-v --gherkin-terminal-reporter -p no:sugar"
+        run: just stress 30 -n logical --args="-v --gherkin-terminal-reporter -p no:sugar"
 
       - name: Upload junit results
         if: failure()

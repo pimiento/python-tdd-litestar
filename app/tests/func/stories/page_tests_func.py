@@ -13,7 +13,13 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from splinter.driver import DriverAPI
-from tests.conftest import _bdd_step_prefix, _gettext_for
+
+# ВАЖНО: именно ``app.tests.conftest``, а не ``tests.conftest``. pytest грузит
+# conftest как ``app.tests.conftest`` (т.к. у ``app`` есть ``__init__.py``), и
+# только у этого инстанса модуля хуки ``pytest_bdd_before_step`` заполняют
+# состояние текущего шага. Импорт ``tests.conftest`` создавал ВТОРОЙ инстанс
+# модуля, из-за чего ``_bdd_step_prefix()`` всегда возвращал пустую строку.
+from app.tests.conftest import _bdd_step_prefix, _gettext_for
 
 scenarios("../")
 

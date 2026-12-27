@@ -1,13 +1,13 @@
 import uuid
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, ClassVar
 
 from i18n import N_
 from litestar.dto import DTOConfig
-from litestar.plugins.sqlalchemy import SQLAlchemyDTO, repository
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from litestar.plugins.sqlalchemy import SQLAlchemyDTO
+from sqlalchemy import CheckConstraint, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from .base import Base, BaseStruct
+from .base import Base, BaseRepository, BaseStruct
 
 if TYPE_CHECKING:
     from .list import List
@@ -22,10 +22,23 @@ class Todo(Base):
 
     __table_args__ = (
         CheckConstraint("length(text) >= 1", name="ck_todos_text_not_empty"),
+        UniqueConstraint("text", "list_id", name="uq_todos_text_list_id"),
     )
 
+    # Ограничения, которые BaseRepository превращает в понятные flash-ошибки.
+    __constraint_errors__: ClassVar[dict[str, tuple[str, str]]] = {
+        "ck_todos_text_not_empty": (
+            "item_text",
+            N_("элемент списка не может быть пустым"),
+        ),
+        "uq_todos_text_list_id": (
+            "item_text",
+            N_("уже есть в списке"),
+        ),
+    }
 
-class TodoRepository(repository.SQLAlchemyAsyncRepository[Todo]):
+
+class TodoRepository(BaseRepository[Todo]):
     model_type = Todo
 
 

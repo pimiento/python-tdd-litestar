@@ -1,5 +1,6 @@
 import os
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from advanced_alchemy.config import AsyncSessionConfig
 from advanced_alchemy.extensions.litestar import SQLAlchemyAsyncConfig, SQLAlchemyPlugin
@@ -15,6 +16,7 @@ from config import (
 from controllers import HealthController, IndexController, ListsController
 from db.base import Base
 from db.config import get_database_url
+from db.errors import ValidationError
 from i18n import LocaleMiddleware, _current, locale
 from litestar import Litestar, MediaType, Request, get
 from litestar.config.csrf import CSRFConfig
@@ -68,6 +70,20 @@ async def favicon() -> Redirect:
     """Браузеры по умолчанию запрашивают /favicon.ico в корне — перенаправляем
     на реальный файл, отдаваемый из /static."""
     return Redirect(path="/static/favicon.ico")
+
+
+def validation_error_handler(request: Request, exc: ValidationError) -> Redirect:
+    """Общий обработчик ошибок БД: кладёт flash и возвращает на прежнюю страницу.
+
+    Так контроллерам не нужно ловить ``ValidationError`` в каждом эндпоинте —
+    достаточно использовать ``BaseRepository.add_checked`` и т.п.
+    """
+    request.session["flash"] = {"errors": exc.errors}
+    # Возвращаемся туда, откуда пришёл POST (форма шлёт Referer). Берём только
+    # путь, чтобы исключить open redirect на внешний адрес.
+    referer = request.headers.get("referer")
+    target = urlsplit(referer).path if referer else "/"
+    return Redirect(path=target or "/")
 
 
 def create_app(db_session_provider=None) -> Litestar:
@@ -144,6 +160,7 @@ def create_app(db_session_provider=None) -> Litestar:
         "csrf_config": csrf_config,
         "logging_config": logging_config,
         "template_config": template_config,
+        "exception_handlers": {ValidationError: validation_error_handler},
         "debug": DEBUG_FLAG,
     }
     if db_session_provider is not None:
